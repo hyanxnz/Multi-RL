@@ -2,9 +2,11 @@
 
 [Português](README.md) | **English**
 
-An app for people with more than one Rocket League account on Epic. Switch accounts in one click and take your deadzone with you.
+An app for people with more than one Rocket League account on Epic. Switch accounts in one click and take your deadzone with you. Free and open source.
 
-![Garage](imagens/garagem.png)
+**[Download the latest version](https://github.com/hyanxnz/Multi-RL/releases/latest)** (Windows 10 and 11)
+
+![Garage, with four example accounts and the play time of each](imagens/garagem-en.png)
 
 ## What it does
 
@@ -24,11 +26,11 @@ An app for people with more than one Rocket League account on Epic. Switch accou
 
 The math is the same as Steam Input. It was compared with 26 thousand values measured on Steam, across 17 setups: 97% identical and the rest at most 0.01% apart.
 
-![Controller](imagens/controle.png)
+![Controller tab: what your finger does and what the game gets](imagens/controle-en.png)
 
 ## How to use it
 
-1. In **Releases**, download one of the two options:
+1. In **[Releases](https://github.com/hyanxnz/Multi-RL/releases/latest)**, download one of the two options:
    - **Installer** (`-instalador.exe`): installs, creates the shortcuts and shows up in Installed apps. No administrator needed.
    - **Portable** (`-portatil.zip`): installs nothing. Right-click the file and choose **Extract All**. Use a folder of your own, such as Documents, and not Program Files. Don't open the app from inside the zip.
 2. Open Multi-RL. It isn't digitally signed, so Windows may show a blue warning. If you downloaded it from this page and want to continue, click **More info** and then **Run anyway**.
@@ -49,11 +51,15 @@ It works with one Xbox or compatible (XInput) controller at a time, preferably o
 
 ### Overlay
 
+![The overlays in four of the seven themes](imagens/temas-en.png)
+
 Two overlays that you turn on separately: the **deadzone** and a **controller** whose buttons light up. Each has its own position, size and background opacity, from 0 to 100%.
 
 There are seven color themes. The controller can have Xbox or PlayStation buttons and also show the D-pad, the right stick, Start and Select.
 
 They work with the game in **Borderless** or windowed. In **Fullscreen**, Windows won't let anything show on top. If you play stretched, turn on **Stretched screen** and choose your resolution: when you open the game from the app, it runs in Borderless with your monitor at that resolution. On Alt+Tab and when the game closes, the screen goes back to normal. They are ordinary transparent windows: nothing is put inside the game.
+
+![Overlay tab, with themes, position and size](imagens/natela-en.png)
 
 ## Security
 

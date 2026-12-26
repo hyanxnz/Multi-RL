@@ -2,9 +2,11 @@
 
 **Português** | [English](README.en.md)
 
-Painel para quem tem mais de uma conta do Rocket League na Epic. Você troca de conta em um clique e leva a sua deadzone junto.
+Painel para quem tem mais de uma conta do Rocket League na Epic. Você troca de conta em um clique e leva a sua deadzone junto. Grátis e de código aberto.
 
-![Garagem](imagens/garagem.png)
+**[Baixar a última versão](https://github.com/hyanxnz/Multi-RL/releases/latest)** (Windows 10 e 11)
+
+![Garagem, com quatro contas de exemplo e o tempo de jogo de cada uma](imagens/garagem.png)
 
 ## O que ele faz
 
@@ -24,11 +26,11 @@ Painel para quem tem mais de uma conta do Rocket League na Epic. Você troca de 
 
 A conta é a mesma do Steam Input. Ela foi comparada com 26 mil valores medidos na Steam, em 17 configurações: 97% idênticos e o resto a no máximo 0,01% de distância.
 
-![Controle](imagens/controle.png)
+![Aba Controle: o que o seu dedo faz e o que o jogo recebe](imagens/controle.png)
 
 ## Como usar
 
-1. Em **Releases**, baixe uma das duas opções:
+1. Em **[Releases](https://github.com/hyanxnz/Multi-RL/releases/latest)**, baixe uma das duas opções:
    - **Instalador** (`-instalador.exe`): instala, cria os atalhos e aparece em Aplicativos instalados. Não pede administrador.
    - **Portátil** (`-portatil.zip`): não instala nada. Clique no arquivo com o botão direito e escolha **Extrair tudo**. Use uma pasta sua, como Documentos, e não Arquivos de Programas. Não abra o programa de dentro do zip.
 2. Abra o Multi-RL. Ele não tem assinatura digital, então o Windows pode mostrar um aviso azul. Se você baixou desta página e quer continuar, clique em **Mais informações** e em **Executar assim mesmo**.
@@ -49,11 +51,15 @@ Funciona com um controle Xbox ou compatível (XInput) por vez, de preferência n
 
 ### Na tela
 
+![As sobreposições em quatro dos sete temas](imagens/temas.png)
+
 Duas sobreposições, que você liga separadas: a da **deadzone** e a de um **controle** com os botões acendendo. Cada uma tem lugar, tamanho e opacidade do fundo próprios, de 0 a 100%.
 
 São sete temas de cores. O controle pode ter os botões do Xbox ou do PlayStation e mostrar também o direcional, o analógico direito, Start e Select.
 
 Funcionam com o jogo em **Sem borda** ou em janela. Em **Tela cheia**, o Windows não deixa nada aparecer por cima. Se você joga com a tela esticada, ligue a **Tela esticada** e escolha a sua resolução: ao abrir o jogo pelo painel, ele entra em Sem borda com o monitor nessa resolução. No Alt+Tab e ao fechar o jogo, a tela volta ao normal. São janelas comuns e transparentes: nada é colocado dentro do jogo.
+
+![Aba Na tela, com os temas, o lugar e o tamanho](imagens/natela.png)
 
 ## Segurança
 
