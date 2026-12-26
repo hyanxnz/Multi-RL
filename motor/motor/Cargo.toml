@@ -1,0 +1,28 @@
+[package]
+name = "multi-rl-motor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "base"
+path = "src/lib.rs"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[dependencies]
+padforge-types.workspace = true
+padforge-output.workspace = true
+padforge-hide = { path = "../crates/padforge-hide" }
+padforge-setup = { path = "../crates/padforge-setup" }
+hide-hidhide = { path = "../crates/hide-hidhide" }
+input-xinput.workspace = true
+output-vigem = { path = "../crates/output-vigem", features = ["vigem"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dependencies.windows-sys]
+version = "=0.101.0"
+features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"]

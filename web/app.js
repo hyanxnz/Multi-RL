@@ -1,0 +1,498 @@
+'use strict';
+const $ = s => document.querySelector(s);
+let D = null, E = { jogo: false, trabalho: '', conta: null };
+let aba = 'garagem', escolhida = null, pararBoost = null, perfilAberto = null, parte = 'esquerdo';
+
+// el('div', {class:'x', onclick:f}, filhos...) — texto sempre entra como texto, nunca como HTML.
+function el(nome, props = {}, ...filhos) {
+  const n = document.createElement(nome);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'svg') n.innerHTML = v;
+    else if (k.startsWith('on')) n[k] = v;
+    else if (k in n && k !== 'list' && k !== 'form') n[k] = v;
+    else if (v !== false && v != null) n.setAttribute(k, v);
+    if (k === 'class') n.className = v;
+  }
+  n.append(...filhos.flat().filter(f => f != null && f !== false));
+  return n;
+}
+const svg = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild; };
+
+function avisar(texto, ruim) {
+  const a = el('div', { class: ruim ? 'ruim' : '', textContent: texto, onclick: () => a.remove() });
+  $('#avisos').append(a);
+  setTimeout(() => a.remove(), ruim ? 11000 : 4500);
+}
+async function pedir(metodo, ...dados) {
+  let r;
+  try { r = await pywebview.api[metodo](...dados); } catch { r = { ok: false, erro: 'O painel não respondeu. Feche e abra de novo.' }; }
+  if (!r.ok && !r.login) avisar(r.erro, true);
+  return r;
+}
+async function recarregar() {
+  const r = await pedir('inicial');
+  if (r.ok) D = r.valor;
+  if (D && !D.contas.some(c => c.id === escolhida)) {
+    const recente = [...D.contas].sort((a, b) => b.favorita - a.favorita || (b.ultima > a.ultima ? 1 : -1))[0];
+    escolhida = recente ? recente.id : null;
+  }
+  return r.ok;
+}
+const conta = id => D.contas.find(c => c.id === id);
+const perfil = id => D.perfis.find(p => p.id === id);
+const perfilDe = c => perfil(c.perfil) || perfil(D.ajustes.perfil);
+
+function quando(iso) {
+  if (!iso) return 'nunca';
+  const d = new Date(iso), dias = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5);
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return dias === 0 ? `hoje, ${hora}` : dias === 1 ? `ontem, ${hora}` : d.toLocaleDateString('pt-BR');
+}
+const tempo = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+
+// --- janelas ---
+function janela(conteudo, aoFechar) {
+  const j = $('#janela');
+  if (j.open) j.close();
+  j.replaceChildren(conteudo);
+  j.onclose = () => { if (!j.open) { j.replaceChildren(); aoFechar && aoFechar(); } };
+  j.showModal();
+  return () => j.close();
+}
+function confirmar(titulo, texto, botao, perigo) {
+  return new Promise(ok => {
+    let sim = false;
+    const fechar = janela(el('div', { class: 'dentro' }, el('h2', { textContent: titulo }), el('p', { class: 'sub', textContent: texto }),
+      el('div', { class: 'pe' }, el('button', { class: 'bt', textContent: 'Cancelar', onclick: () => fechar() }),
+        el('button', { class: 'bt ' + (perigo ? 'perigo' : 'forte'), textContent: botao, onclick: () => { sim = true; fechar(); } }))), () => ok(sim));
+  });
+}
+function pedirTexto(titulo, rotulo, inicial, botao) {
+  return new Promise(ok => {
+    let valor = null;
+    const campo = el('input', { class: 'campo', id: 'texto', maxLength: 32, value: inicial });
+    const enviar = e => { e.preventDefault(); if (campo.value.trim()) { valor = campo.value.trim(); fechar(); } };
+    const fechar = janela(el('form', { class: 'dentro', onsubmit: enviar }, el('h2', { textContent: titulo }),
+      el('label', { class: 'rotulo', htmlFor: 'texto', textContent: rotulo }), campo,
+      el('div', { class: 'pe' }, el('button', { type: 'button', class: 'bt', textContent: 'Cancelar', onclick: () => fechar() }),
+        el('button', { class: 'bt forte', textContent: botao }))), () => ok(valor));
+    campo.select();
+  });
+}
+
+// --- garagem ---
+function situacao(c) {
+  if (!c.pronta) return ['Falta entrar na Epic', true];
+  if (E.conta === c.id && E.jogo) return ['Jogando agora', false];
+  if (c.vence && new Date(c.vence) < new Date()) return ['Login venceu', true];
+  return [c.ultima ? `Aberta ${quando(c.ultima)}` : 'Pronta para jogar', false];
+}
+function banner(c, i) {
+  const [texto, falta] = situacao(c);
+  const b = el('div', { class: 'banner' + (c.id === escolhida ? ' sel' : ''), draggable: true, style: `--c:${c.cor}` });
+  b.append(svg(estampa(c.estampa, c.cor)),
+    el('button', { class: 'escolher', 'aria-label': `Escolher ${c.nome}`, 'aria-pressed': String(c.id === escolhida),
+      onclick: () => { if (escolhida !== c.id) { escolhida = c.id; desenhar(); document.querySelectorAll('.escolher')[i]?.focus({ preventScroll: true }); } },
+      ondblclick: () => jogar(c.id) }),
+    svg(emblema(c.icone, c.cor, c.nome)),
+    el('div', { class: 'quem' }, el('h3', { textContent: c.nome }), el('p', { class: falta ? 'falta' : '', textContent: texto })));
+  if (c.favorita) b.append(svg('<svg class="fav" viewBox="0 0 20 30" role="img" aria-label="Favorita"><path d="M0 0h20v30l-10-8-10 8z" fill="#ffc21a"/></svg>'));
+  b.append(el('button', { class: 'mais', textContent: '⋯', 'aria-label': `Opções de ${c.nome}`, onclick: e => menu(e, c) }));
+  b.oncontextmenu = e => { e.preventDefault(); menu(e, c); };
+  b.ondragstart = e => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; b.classList.add('arrastando'); };
+  b.ondragend = () => document.querySelectorAll('.banner').forEach(x => x.classList.remove('arrastando', 'alvo'));
+  b.ondragover = e => { e.preventDefault(); b.classList.add('alvo'); };
+  b.ondragleave = () => b.classList.remove('alvo');
+  b.ondrop = async e => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text/plain'), ids = D.contas.map(x => x.id);
+    if (!ids.includes(id) || id === c.id) return;
+    const de = ids.indexOf(id), para = ids.indexOf(c.id);
+    ids.splice(de, 1); ids.splice(para, 0, id);
+    await pedir('ordenar', ids); await recarregar(); desenhar();
+  };
+  return b;
+}
+function menu(e, c) {
+  e.stopPropagation();
+  fecharMenu();
+  const i = D.contas.indexOf(c);
+  const mover = async p => { const ids = D.contas.map(x => x.id); ids.splice(i, 1); ids.splice(i + p, 0, c.id); await pedir('ordenar', ids); await recarregar(); desenhar(); };
+  const op = (t, f, cl) => el('button', { textContent: t, class: cl || '', role: 'menuitem', onclick: () => { fecharMenu(); f(); } });
+  const m = el('div', { class: 'menu', role: 'menu' },
+    op('Editar nome e visual', () => editar(c)),
+    op(c.favorita ? 'Tirar dos favoritos' : 'Favoritar', async () => { await pedir('editar', c.id, { favorita: !c.favorita }); await recarregar(); desenhar(); }),
+    op(c.pronta ? 'Refazer login' : 'Entrar na Epic', () => entrar(c.id)),
+    i > 0 && op('Mover para trás', () => mover(-1)), i < D.contas.length - 1 && op('Mover para frente', () => mover(1)),
+    op('Remover do painel', () => remover(c), 'sair'));
+  document.body.append(m);
+  const r = e.currentTarget.getBoundingClientRect(), x = e.type === 'contextmenu' ? e.clientX : r.right - m.offsetWidth, y = e.type === 'contextmenu' ? e.clientY : r.bottom + 6;
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = (y + m.offsetHeight > innerHeight - 8 ? Math.max(8, y - m.offsetHeight - 50) : y) + 'px';
+  m.querySelector('button').focus();
+}
+const fecharMenu = () => document.querySelector('.menu')?.remove();
+document.addEventListener('click', fecharMenu);
+
+function garagem() {
+  const c = conta(escolhida), cor = c ? c.cor : '#1f8bff';
+  const palco = el('section', { class: 'arena' });
+  palco.append(svg(arena(cor)));
+  if (c) {
+    const tela = el('canvas', { 'aria-hidden': 'true' });
+    palco.append(tela);
+    const brasao = svg(emblema(c.icone, c.cor, c.nome)); brasao.setAttribute('class', 'emblema');
+    const jogando = E.jogo && E.conta === c.id;
+    palco.append(brasao, el('div', { class: 'placar' },
+      el('p', { class: 'epic', textContent: c.epic_nome ? `Epic: ${c.epic_nome}` : '' }),
+      el('h1', { textContent: c.nome }),
+      el('div', { class: 'fichas' },
+        ficha('Última vez', quando(c.ultima)), ficha('Aberta pelo painel', c.aberturas === 1 ? '1 vez' : `${c.aberturas} vezes`),
+        ficha('Tempo de jogo', tempo(c.minutos)), D.ajustes.modo !== 'normal' && ficha('Controle', perfilDe(c).nome)),
+      c.pronta && seletorDeModo(),
+      el('div', { class: 'acoes' },
+        el('button', { class: 'jogar' + (c.pronta ? '' : ' entrar'), id: 'jogar', disabled: !!E.trabalho || E.jogo,
+          textContent: jogando ? 'Em jogo' : E.jogo ? 'Jogo aberto' : c.pronta ? 'Jogar' : 'Entrar', onclick: () => c.pronta ? jogar(c.id) : entrar(c.id) }),
+        el('button', { class: 'bt', textContent: 'Personalizar', onclick: () => editar(c) }))));
+    pararBoost = boost(tela, c.cor, () => D.ajustes.animacoes && !E.jogo && !matchMedia('(prefers-reduced-motion:reduce)').matches);
+  } else {
+    palco.append(el('div', { class: 'placar vazia' }, el('h1', { textContent: 'Garagem vazia' }),
+      el('p', { class: 'sub', style: 'margin:14px 0 24px', textContent: 'Adicione sua primeira conta da Epic para abrir o Rocket League direto nela.' }),
+      el('div', { class: 'acoes' }, el('button', { class: 'jogar', textContent: 'Adicionar', onclick: () => editar() }))));
+  }
+  return el('div', { class: 'garagem', style: `--cor:${cor}` }, palco,
+    el('section', { class: 'fila', 'aria-label': 'Contas' }, el('div', { class: 'banners' }, D.contas.map(banner),
+      el('button', { class: 'nova', textContent: '+ Adicionar conta', onclick: () => editar() }))));
+}
+const MODOS = {
+  motor: ['Deadzone ligada', 'O jogo abre com o seu perfil de controle.'],
+  normal: ['Deadzone desligada', 'O jogo abre direto, sem mexer no controle.'] };
+function configurarDeadzone() {
+  perfilAberto = perfilDe(conta(escolhida)).id;
+  aba = 'controle'; $('#palco').scrollTop = 0;
+  desenhar();
+  document.querySelector('[data-aba=controle]').focus();
+}
+function seletorDeModo() {
+  const falta = D.ajustes.modo === 'motor' && D.motor_falta;
+  return el('div', { class: 'modo' },
+    el('div', { class: 'modos', role: 'radiogroup', 'aria-label': 'Como abrir o jogo' }, Object.entries(MODOS).map(([k, [nome]]) =>
+      el('button', { role: 'radio', 'aria-checked': String(D.ajustes.modo === k), 'data-modo': k, disabled: !!E.trabalho || E.jogo, textContent: nome,
+        onclick: async () => { if (D.ajustes.modo === k) return; await pedir('ajustar', { modo: k }); await recarregar(); desenhar(); document.querySelector(`[data-modo=${k}]`)?.focus(); } }))),
+    D.ajustes.modo === 'motor' && el('button', { class: 'bt', id: 'configurar', textContent: 'Configurar', 'aria-label': 'Configurar a deadzone', onclick: configurarDeadzone }),
+    el('p', { class: falta ? 'falta' : '', textContent: falta || MODOS[D.ajustes.modo][1] }), falta && botaoMotor());
+}
+const ficha = (nome, valor) => el('div', {}, el('small', { textContent: nome }), valor);
+
+function editar(c) {
+  const v = c ? { nome: c.nome, cor: c.cor, estampa: c.estampa, icone: c.icone, perfil: c.perfil }
+    : { nome: '', cor: D.cores[D.contas.length % D.cores.length], estampa: D.estampas[D.contas.length % D.estampas.length], icone: D.icones[D.contas.length % D.icones.length], perfil: '' };
+  const previa = el('div', { class: 'banner previa' }), erro = el('p', { class: 'erro' });
+  const cores = el('div', { class: 'opcoes' }), estampas = el('div', { class: 'opcoes' }), icones = el('div', { class: 'opcoes' });
+  const nome = el('input', { class: 'campo', id: 'nome', maxLength: 24, value: v.nome, placeholder: 'Ex.: Principal', oninput: () => { v.nome = nome.value; pintar(); } });
+  const livre = el('input', { type: 'color', value: v.cor, 'aria-label': 'Outra cor', title: 'Outra cor', oninput: () => { v.cor = livre.value; pintar(); } });
+  const op = (campo, valor, cl, desenho, estilo) => el('button', { type: 'button', class: cl, svg: desenho, style: estilo, 'aria-label': valor, title: valor, 'aria-pressed': String(v[campo] === valor), 'data-op': campo + valor, onclick: () => { v[campo] = valor; pintar(); dentro.querySelector(`[data-op="${campo + valor}"]`)?.focus(); } });
+  function pintar() {
+    previa.style.setProperty('--c', v.cor);
+    previa.replaceChildren(svg(estampa(v.estampa, v.cor)), svg(emblema(v.icone, v.cor, v.nome)), el('div', { class: 'quem' }, el('h3', { textContent: v.nome || 'Nova conta' }), el('p', { textContent: 'Prévia do banner' })));
+    cores.replaceChildren(...D.cores.map(x => op('cor', x, '', '', `background:${x}`)), livre);
+    livre.value = v.cor;
+    estampas.replaceChildren(...D.estampas.map(x => op('estampa', x, 'estampa', estampa(x, v.cor))));
+    icones.replaceChildren(...D.icones.map(x => op('icone', x, '', emblema(x, v.cor, v.nome))));
+  }
+  const escolha = el('select', { class: 'campo', id: 'perfil', onchange: () => { v.perfil = escolha.value; } },
+    el('option', { value: '', textContent: `Padrão (${perfil(D.ajustes.perfil).nome})` }), D.perfis.map(p => el('option', { value: p.id, textContent: p.nome, selected: p.id === v.perfil })));
+  const enviar = async e => {
+    e.preventDefault();
+    if (!v.nome.trim()) { erro.textContent = 'Digite um nome para a conta.'; nome.focus(); return; }
+    const r = c ? await pedir('editar', c.id, v) : await pedir('adicionar', v);
+    if (!r.ok) return;
+    if (!c) escolhida = r.valor;
+    await recarregar(); fechar(); desenhar();
+    if (!c) entrar(r.valor);
+  };
+  const dentro = el('form', { onsubmit: enviar }, previa, el('div', { class: 'dentro' },
+    el('h2', { textContent: c ? 'Personalizar conta' : 'Adicionar conta' }),
+    el('label', { class: 'rotulo', htmlFor: 'nome', textContent: 'Nome no painel' }), nome, erro,
+    el('span', { class: 'rotulo', style: 'margin-top:4px', textContent: 'Cor' }), cores, el('span', { class: 'rotulo', textContent: 'Estampa' }), estampas, el('span', { class: 'rotulo', textContent: 'Emblema' }), icones,
+    el('label', { class: 'rotulo', htmlFor: 'perfil', textContent: 'Perfil de controle' }), escolha,
+    el('div', { class: 'pe' }, el('button', { type: 'button', class: 'bt', textContent: 'Cancelar', onclick: () => fechar() }), el('button', { class: 'bt forte', textContent: c ? 'Salvar' : 'Adicionar e entrar' }))));
+  pintar();
+  const fechar = janela(dentro);
+  nome.focus();
+}
+async function remover(c) {
+  if (!await confirmar(`Remover ${c.nome}?`, 'O login salvo aqui será apagado. A conta na Epic continua igual.', 'Remover', true)) return;
+  if ((await pedir('remover', c.id)).ok) { await recarregar(); desenhar(); avisar(`${c.nome} saiu do painel.`); }
+}
+
+// --- entrar e jogar ---
+function entrar(id) {
+  const c = conta(id), erro = el('p', { class: 'erro' });
+  const campo = el('input', { class: 'campo', id: 'codigo', placeholder: 'Cole aqui o código ou a página inteira', autocomplete: 'off' });
+  const botoes = [];
+  const fim = async (r, b) => {
+    botoes.forEach(x => { x.disabled = false; });
+    if (r.ok && r.valor) { await recarregar(); fechar(); desenhar(); avisar(`${conta(id).nome} está pronta. ${D.jogo_ok ? 'Já achei o seu Rocket League.' : 'Falta achar o Rocket League: clique em Jogar para escolher a pasta.'}`); }
+    else if (!r.ok && r.login) erro.textContent = r.erro;
+  };
+  const rodar = async (...args) => { erro.textContent = ''; botoes.forEach(x => { x.disabled = true; }); await fim(await pedir(...args)); };
+  const b1 = el('button', { type: 'button', class: 'bt forte', textContent: 'Entrar na Epic', onclick: () => rodar('login_janela', id) });
+  const b2 = el('button', { class: 'bt', textContent: 'Usar código' });
+  botoes.push(b1, b2);
+  const fechar = janela(el('form', { class: 'dentro', onsubmit: e => { e.preventDefault(); rodar('login_codigo', id, campo.value); } },
+    el('h2', { textContent: `Entrar em ${c.nome}` }),
+    el('p', { class: 'sub', textContent: 'Abre a página oficial da Epic. Sua senha vai direto para ela e não fica no painel.' }),
+    el('div', { style: 'margin-top:18px' }, b1),
+    el('details', { style: 'margin-top:24px' }, el('summary', { style: 'cursor:pointer', textContent: 'Não funcionou? Entre pelo navegador' }),
+      el('p', { class: 'sub', style: 'margin:12px 0' }, el('button', { type: 'button', class: 'link', textContent: 'Abra a Epic no navegador', onclick: () => pedir('login_navegador') }), ', entre na conta certa e copie o authorizationCode que aparece.'),
+      el('div', { style: 'display:flex;gap:10px' }, campo, b2)), erro,
+    el('div', { class: 'pe' }, el('button', { type: 'button', class: 'bt', textContent: 'Fechar', onclick: () => fechar() }))));
+}
+async function jogar(id) {
+  if (E.trabalho || E.jogo) return;
+  const c = conta(id);
+  if (!c.pronta) return entrar(id);
+  if (!D.jogo_ok && !await acharJogo()) return;
+  if (D.ajustes.modo === 'motor' && D.motor_falta && !await prepararMotor()) return;
+  E.trabalho = 'Preparando...'; mostrarEstado();
+  const r = await pedir('jogar', id);
+  E.trabalho = ''; mostrarEstado();
+  await recarregar(); desenhar();
+  if (!r.ok && r.login && await confirmar('Entrar de novo', `${r.erro} Quer entrar em ${c.nome} agora?`, 'Entrar')) entrar(id);
+}
+async function escolherJogo() {
+  const r = await pedir('escolher_jogo');
+  if (!r.ok || !r.valor) return false;
+  await recarregar(); desenhar(); avisar('Pasta do jogo salva.');
+  return true;
+}
+async function acharJogo() {
+  await recarregar();
+  if (D.jogo_ok) return true;
+  return await confirmar('Onde está o Rocket League?', 'Não achei o jogo na pasta padrão da Epic. Se ele ainda não está instalado, instale pela Epic Games. Se está em outra pasta, escolha o RocketLeague.exe, que fica em rocketleague\\Binaries\\Win64.', 'Escolher') && escolherJogo();
+}
+async function prepararMotor() {
+  if (E.trabalho || E.jogo) return false;
+  const texto = 'Só na primeira vez. O Multi-RL baixa o ViGEmBus e o HidHide das páginas oficiais, se ainda não estiverem no PC, e instala um ajudante que esconde o controle físico durante o jogo. O Windows vai pedir permissão uma vez. Para jogar sem isso, escolha Deadzone desligada.';
+  if (!await confirmar('Preparar a deadzone', texto, 'Preparar')) return false;
+  const r = await pedir('preparar_motor');
+  await recarregar(); desenhar();
+  if (!r.ok) return false;
+  avisar(r.valor ? 'Tudo instalado. Reinicie o Windows antes de jogar com a deadzone ligada.' : 'Tudo pronto. A deadzone já funciona.');
+  return !r.valor && !D.motor_falta;
+}
+const botaoMotor = () => el('button', { class: 'bt', textContent: 'Preparar', onclick: prepararMotor });
+async function removerMotor() {
+  if (!await confirmar('Remover o ajudante?', 'A deadzone para de funcionar até você preparar de novo. O ViGEmBus e o HidHide ficam, porque outros programas podem usar. Para tirar, use Aplicativos instalados, no Windows.', 'Remover', true)) return;
+  const r = await pedir('remover_motor');
+  await recarregar(); desenhar();
+  if (r.ok) avisar('Ajudante removido.');
+}
+// --- controle ---
+let espera = null;
+function guardarPerfil(p) {
+  clearTimeout(espera);
+  $('.salvo')?.classList.remove('on');
+  espera = setTimeout(async () => { if ((await pedir('perfil_salvar', p.id, p)).ok) $('.salvo')?.classList.add('on'); }, 350);
+}
+function regua(p, alvo, campo, nome, ajuda, min, max) {
+  const partida = PADRAO[campo];
+  const saida = el('output'), id = 'r-' + campo;
+  const barra = el('input', { type: 'range', id, min, max, step: 1, oninput: () => { alvo[campo] = Math.round(barra.value); pintar(); guardarPerfil(p); } });
+  const voltar = el('button', { class: 'link', textContent: 'usar padrão', onclick: () => { alvo[campo] = null; pintar(); guardarPerfil(p); } });
+  function pintar() {
+    const v = alvo[campo], nulo = v == null;
+    barra.value = nulo ? partida : v;
+    barra.style.setProperty('--p', (barra.value - min) / (max - min) * 100 + '%');
+    barra.className = saida.className = nulo ? 'padrao' : '';
+    saida.textContent = emPorcento(nulo ? partida : v) + (nulo ? ' (padrão)' : '');
+    voltar.hidden = nulo;
+  }
+  pintar();
+  return el('div', { class: 'regua' }, el('div', { class: 'linha' }, el('label', { htmlFor: id, textContent: nome }), voltar, saida), el('p', { textContent: ajuda }), barra);
+}
+const FORMAS = [['steam', 'Padrão'], ['nenhuma', 'Sem deadzone'], ['cross', 'Cross'], ['circle', 'Circle'], ['square', 'Square']];
+const EXPLICA = {
+  steam: 'Nada escolhido: o movimento passa inteiro, como em Sem deadzone.', nenhuma: 'O movimento passa inteiro. Se o analógico tem folga, o carro pode puxar sozinho.',
+  calibrada: 'Usa os valores de um controle Xbox que nunca foi calibrado.', cross: 'Cada eixo tem a própria deadzone: fica fácil andar reto e virar sem desvio.',
+  circle: 'A deadzone é igual em todas as direções.', square: 'Como o Cross, mas as diagonais são esticadas até o canto e chegam antes ao máximo.' };
+
+function controle() {
+  const p = perfil(perfilAberto) || perfil(conta(escolhida) ? perfilDe(conta(escolhida)).id : D.ajustes.perfil);
+  perfilAberto = p.id;
+  const usos = D.contas.filter(c => perfilDe(c) === p).map(c => c.nome);
+  const trocar = async f => { await f(); await recarregar(); desenhar(); };
+  const salvarJa = async () => { clearTimeout(espera); await pedir('perfil_salvar', p.id, p); };
+  const novo = () => {
+    const nomes = { cross: 'Cross', cross_leve: 'Cross leve', circle: 'Circle', square: 'Square', limpo: 'Sem deadzone' };
+    const fechar = janela(el('div', { class: 'dentro' }, el('h2', { textContent: 'Novo perfil' }), el('p', { class: 'sub', textContent: 'Escolha um ponto de partida. Dá para mudar tudo depois.' }),
+      el('div', { style: 'display:grid;gap:8px;margin-top:18px' }, [['Cópia de ' + p.nome, p], ...Object.entries(D.modelos).map(([k, m]) => [nomes[k] || m.nome, m])].map(([n, m]) =>
+        el('button', { class: 'bt', textContent: n, onclick: async () => { fechar(); await salvarJa(); const r = await pedir('perfil_novo', { ...m, nome: n }); if (r.ok) trocar(async () => { perfilAberto = r.valor; }); } }))),
+      el('div', { class: 'pe' }, el('button', { class: 'bt', textContent: 'Cancelar', onclick: () => fechar() }))));
+  };
+  const mudaParte = x => { parte = x; desenhar(); };
+  const ANALOGICO = parte === 'esquerdo' || parte === 'direito';
+  const visor = el('div', { class: 'osciloscopio' }), ajustes = el('div');
+  ajustes.append(el('div', { class: 'partes', role: 'tablist' }, [['esquerdo', 'Analógico esquerdo'], ['direito', 'Analógico direito'], ['gatilhos', 'Gatilhos'], ['botoes', 'Botões']].map(([k, n]) =>
+    el('button', { role: 'tab', 'aria-selected': String(parte === k), textContent: n, onclick: () => mudaParte(k) }))));
+
+  const tela = el('canvas', { 'aria-hidden': 'true' }), cru = el('b', { textContent: '0 / 0' }), final = el('b', { textContent: '0 / 0' });
+  const dica = el('p', { class: 'sub', style: 'font-size:14px;margin-top:12px' });
+  const pad = svg(PAD), selo = el('span', { class: 'selo' }), situacao = el('p', { class: 'situacao' });
+  const lt = [el('i'), el('i')], marcas = [el('u'), el('u')];
+  if (parte === 'gatilhos') {
+    visor.append(el('div', { class: 'gat' }, el('div', {}, lt[0], marcas[0], el('b', { textContent: 'LT' })), el('div', {}, lt[1], marcas[1], el('b', { textContent: 'RT' }))));
+    ['esquerdo', 'direito'].forEach((l, i) => {
+      const sub = {}; const g = p.gatilhos[l], n = i ? 'direito (RT)' : 'esquerdo (LT)';
+      const r1 = regua(p, g, 'inicio', `Início do gatilho ${n}`, 'Quanto apertar até começar a valer.', 0, 16000);
+      const r2 = regua(p, g, 'fim', `Fim do gatilho ${n}`, 'Em que ponto já conta como apertado até o fundo.', 17000, CEM);
+      [r1, r2].forEach((r, k) => { r.querySelector('input').id = r.querySelector('label').htmlFor = `g${i}${k}`; });
+      ajustes.append(r1, r2);
+    });
+  } else if (ANALOGICO) {
+    visor.append(tela, situacao, el('div', { class: 'leitura' }, el('div', { class: 'cru' }, cru, 'Seu dedo'), el('div', { style: 'text-align:right' }, final, 'O que o jogo recebe')));
+  }
+  visor.prepend(selo);
+  visor.append(pad, dica);
+  if (ANALOGICO) {
+    const a = p[parte];
+    ajustes.append(el('div', { class: 'formas' }, FORMAS.map(([k, n]) => el('button', { 'aria-pressed': String(a.forma === k), onclick: () => { a.forma = k; guardarPerfil(p); desenhar(); } }, svg(miniatura(k)), n))),
+      el('p', { class: 'sub', style: 'margin-bottom:18px', textContent: EXPLICA[a.forma] }));
+    const fraco = el('p', { class: 'aviso', id: 'sem-efeito', textContent: a.forma === 'square' ? 'Com a Deadzone em 0% e o Limite externo em 100%, o Square não age: o movimento passa inteiro. Com 1% de Deadzone ele já estica as diagonais.' : 'Com a Deadzone em 0% e o Limite externo em 100%, não sobra deadzone: o movimento passa inteiro. Aumente a Deadzone para ela valer.' });
+    if (FORMAS_COM_AJUSTE.includes(a.forma)) ajustes.append(fraco,
+      regua(p, a, 'interna', 'Deadzone', 'Área do centro que é ignorada. Menor responde mais rápido.', 0, 16000),
+      regua(p, a, 'externa', 'Limite externo', 'Em que ponto o analógico já conta como 100%.', 17000, CEM),
+      regua(p, a, 'anti', 'Anti-deadzone', 'Pula a deadzone do próprio jogo. Deixe no padrão se não souber.', 0, 12000));
+  }
+  if (parte === 'botoes') {
+    ajustes.append(el('p', { class: 'sub', style: 'margin-bottom:16px', textContent: 'Aperte um botão do controle para ver qual é. À direita, escolha o que o jogo deve receber.' }),
+      el('div', { class: 'troca' }, D.entradas.map(b => {
+        const s = el('select', { class: 'campo', onchange: () => { if (s.value === b) delete p.botoes[b]; else p.botoes[b] = s.value; l.classList.toggle('mudou', s.value !== b); guardarPerfil(p); } }, D.saidas.map(x => el('option', { value: x, textContent: NOME_BOTAO[x] || x, selected: (p.botoes[b] || b) === x })));
+        const l = el('label', { class: p.botoes[b] ? 'mudou' : '', 'data-botao': b }, el('span', { textContent: NOME_BOTAO[b] || b }), s);
+        return l;
+      })), el('button', { class: 'link', style: 'margin-top:14px', textContent: 'Voltar todos ao normal', onclick: () => { p.botoes = {}; guardarPerfil(p); desenhar(); } }));
+  }
+
+  // Sem controle, o mouse também mexe o analógico.
+  let mouse = null, soltou = -1e9;
+  const levar = e => {
+    const q = tela.getBoundingClientRect(), x = ((e.clientX - q.left) / q.width * 2 - 1) / .86, y = ((e.clientY - q.top) / q.height * 2 - 1) / .86, r = Math.max(1, Math.hypot(x, y));
+    mouse = [x / r, y / r];
+  };
+  tela.onpointerdown = e => { tela.setPointerCapture(e.pointerId); levar(e); };
+  tela.onpointermove = e => { if (mouse) levar(e); };
+  tela.onpointerup = tela.onpointercancel = () => { mouse = null; soltou = performance.now(); };
+  const rastro = [], comeco = performance.now();
+  (function quadro(agora = comeco) {
+    if (!visor.isConnected && visor.dataset.vivo) return;
+    visor.dataset.vivo = '1';
+    requestAnimationFrame(quadro);
+    if (document.hidden || !visor.isConnected) return;
+    // Com o motor ligado o físico fica escondido: o que se lê aqui já passou pela conta.
+    const g = lerControle(), pronto = !!g && !!E.motor?.ligado, d = parte === 'direito' ? 2 : 0;
+    let e, estado, t;
+    if (mouse) {
+      e = demonstracao('', 0); [e.eixos[d], e.eixos[d + 1]] = mouse;
+      [estado, t] = ['Mouse', 'Solte para o analógico voltar ao centro.'];
+    } else if (g) {
+      e = doGamepad(g);
+      [estado, t] = pronto ? ['Jogo', 'O motor está ligado: aqui aparece só o que o jogo recebe.'] : ['Ao vivo', 'Seu controle está ligado. Mexa para testar.'];
+    } else {
+      e = demonstracao(parte, D.ajustes.animacoes && agora - soltou > 1500 ? agora - Math.max(comeco, soltou + 1500) : 0);
+      if (parte === 'botoes' && !D.ajustes.animacoes) e.botoes.clear();
+      [estado, t] = ['Demonstração', 'Ligue o controle e aperte um botão para ver o seu.' + (ANALOGICO ? ' Ou arraste a bolinha com o mouse.' : '')];
+    }
+    if (dica.textContent !== t) dica.textContent = t;
+    if (selo.textContent !== estado) { selo.textContent = estado; selo.className = 'selo' + (g && !mouse ? ' on' : ''); }
+    moverPad(pad, e, parte);
+    if (parte === 'gatilhos') {
+      ['esquerdo', 'direito'].forEach((l, i) => { lt[i].style.height = (pronto ? e.gatilhos[i] : simularGatilho(p.gatilhos[l], e.gatilhos[i])) * 100 + '%'; marcas[i].style.bottom = (p.gatilhos[l].inicio ?? PADRAO.inicio) / MAX * 100 + '%'; });
+      return;
+    }
+    if (parte === 'botoes') { document.querySelectorAll('[data-botao]').forEach(l => l.classList.toggle('aceso', !!g && !pronto && e.botoes.has(l.dataset.botao))); return; }
+    const aviso = $('#sem-efeito'); if (aviso) aviso.hidden = !semEfeito(p[parte]);
+    const x = e.eixos[d], y = e.eixos[d + 1], n = v => Math.round(v * 100) || 0;
+    const s = desenharAnalogico(tela, p[parte], x, y, rastro, pronto);
+    cru.textContent = pronto ? 'escondido' : `${n(x)} / ${n(-y)}`; final.textContent = `${n(s[0])} / ${n(-s[1])}`;
+    const [tipo, frase] = oQueAcontece(p[parte], x, y, s);
+    if (situacao.textContent !== frase) { situacao.textContent = frase; situacao.className = 'situacao ' + tipo; }
+  })();
+
+  const escolha = el('select', { class: 'campo', 'aria-label': 'Perfil', onchange: async () => { await salvarJa(); perfilAberto = escolha.value; desenhar(); } }, D.perfis.map(x => el('option', { value: x.id, textContent: x.nome + (x.id === D.ajustes.perfil ? ' (padrão)' : ''), selected: x === p })));
+  return el('div', { class: 'pagina' },
+    el('div', { class: 'cab' }, el('h1', { textContent: 'Controle' }), el('span', { class: 'salvo', role: 'status', textContent: 'Salvo' }), escolha,
+      el('button', { class: 'bt', textContent: 'Novo', onclick: novo }),
+      el('button', { class: 'bt', textContent: 'Renomear', onclick: async () => { const n = await pedirTexto('Renomear perfil', 'Nome do perfil', p.nome, 'Salvar'); if (n) { p.nome = n; trocar(salvarJa); } } }),
+      p.id !== D.ajustes.perfil && el('button', { class: 'bt', textContent: 'Tornar padrão', onclick: () => trocar(async () => { await salvarJa(); await pedir('ajustar', { perfil: p.id }); }) }),
+      D.perfis.length > 1 && el('button', { class: 'bt perigo', textContent: 'Excluir', onclick: async () => { if (await confirmar(`Excluir ${p.nome}?`, usos.length ? `${usos.join(', ')} vai passar a usar o perfil padrão.` : 'Nenhuma conta usa este perfil.', 'Excluir', true)) { clearTimeout(espera); trocar(async () => { if ((await pedir('perfil_remover', p.id)).ok) perfilAberto = null; }); } } })),
+    D.ajustes.modo === 'normal' ? el('div', { class: 'aviso' }, el('p', { textContent: 'A deadzone está desligada, então o jogo não usa estes perfis. Ligue ela na Garagem.' }))
+      : D.motor_falta && el('div', { class: 'aviso' }, el('p', { textContent: D.motor_falta }), botaoMotor()),
+    el('p', { class: 'sub', style: 'margin-bottom:22px', textContent: usos.length ? `Usado por ${usos.join(', ')}. ${D.ajustes.modo === 'motor' ? 'As mudanças valem na hora, até com o jogo aberto.' : 'As mudanças valem na próxima vez que abrir o jogo.'}` : 'Nenhuma conta usa este perfil. Escolha ele em Personalizar, na Garagem.' }),
+    el('div', { class: 'bancada' }, visor, ajustes));
+}
+
+// --- ajustes ---
+function ajustes() {
+  const a = D.ajustes;
+  const mudar = async campos => { await pedir('ajustar', campos); await recarregar(); desenhar(); };
+  const item = (titulo, ajuda, ...controles) => el('div', { class: 'item' }, el('div', {}, el('b', { textContent: titulo }), ajuda && el('p', { class: 'caminho', textContent: ajuda })), ...controles);
+  const chave = (campo, nome) => el('input', { type: 'checkbox', class: 'chave', checked: a[campo], 'aria-label': nome, onchange: e => mudar({ [campo]: e.target.checked }) });
+  const grupo = (nome, ...itens) => el('section', { class: 'grupo' }, el('h2', { textContent: nome }), el('div', {}, itens));
+  const copia = el('select', { class: 'campo', 'aria-label': 'Cópia de segurança' }, D.copias.map(c => el('option', { value: c.arquivo, textContent: c.data.split('-').reverse().join('/') })));
+  return el('div', { class: 'pagina' }, el('h1', { textContent: 'Ajustes' }),
+    grupo('Jogo',
+      item('Rocket League', D.jogo_ok ? a.jogo : 'Não encontrei o jogo.', el('button', { class: 'bt', textContent: 'Escolher', onclick: escolherJogo })),
+      item('Ao abrir o jogo', 'O que acontece com o painel.', el('select', { class: 'campo', 'aria-label': 'Ao abrir o jogo', onchange: e => mudar({ ao_jogar: e.target.value }) }, [['minimizar', 'Minimizar'], ['fechar', 'Fechar'], ['nada', 'Continuar aberto']].map(([v, t]) => el('option', { value: v, textContent: t, selected: a.ao_jogar === v }))))),
+    grupo('Deadzone',
+      item('Ao jogar', MODOS[a.modo][1], el('select', { class: 'campo', 'aria-label': 'Modo', onchange: e => mudar({ modo: e.target.value }) }, Object.entries(MODOS).map(([v, [t]]) => el('option', { value: v, textContent: t, selected: a.modo === v })))),
+      item('Motor do controle', D.motor_falta || 'Pronto. Um controle por vez, de preferência no cabo USB.', D.motor_falta && botaoMotor(), D.motor_instalado && el('button', { class: 'bt', textContent: 'Remover', onclick: removerMotor }))),
+    grupo('Painel',
+      item('Iniciar com o Windows', '', chave('iniciar', 'Iniciar com o Windows')),
+      item('Animações', 'O boost e o emblema da Garagem.', chave('animacoes', 'Animações'))),
+    grupo('Segurança',
+      item('Logins salvos', 'Protegidos pelo Windows. Só abrem no seu usuário deste PC.', el('button', { class: 'bt', textContent: 'Abrir pasta', onclick: () => pedir('abrir_dados') })),
+      D.copias.length > 0 && item('Cópias de segurança', 'Uma por dia, das últimas 10. Restaurar mantém os logins atuais.', copia, el('button', { class: 'bt', textContent: 'Restaurar', onclick: async () => { if (await confirmar('Restaurar cópia?', 'Nomes, visual, perfis e ajustes voltam para como estavam nesse dia.', 'Restaurar') && (await pedir('restaurar', copia.value)).ok) { perfilAberto = null; await recarregar(); desenhar(); avisar('Cópia restaurada.'); } } }))));
+}
+
+// --- geral ---
+function desenhar() {
+  if (!D) return;
+  const rolagem = $('#palco').scrollTop;
+  pararBoost && pararBoost(); pararBoost = null;
+  document.body.classList.toggle('parado', !D.ajustes.animacoes);
+  document.querySelectorAll('[data-aba]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
+  $('#palco').replaceChildren({ garagem, controle, natela, ajustes }[aba]());
+  $('#palco').scrollTop = rolagem;
+  previa();
+}
+function mostrarEstado() {
+  $('#trabalho').hidden = !E.trabalho;
+  $('#trabalho-texto').textContent = E.trabalho;
+  $('#luzes').replaceChildren(...(E.motor?.ligado ? [el('span', { class: 'on', textContent: 'Motor ligado' })] : []), el('span', { class: E.jogo ? 'on' : '', textContent: E.jogo ? 'Jogo aberto' : 'Jogo fechado' }));
+  document.querySelectorAll('#jogar, .modos button').forEach(b => { b.disabled = !!E.trabalho || E.jogo; });
+}
+document.querySelectorAll('[data-aba]').forEach(b => { b.onclick = () => { if (aba !== b.dataset.aba) { aba = b.dataset.aba; $('#palco').scrollTop = 0; desenhar(); } }; });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') return fecharMenu();
+  if (aba !== 'garagem' || !D || $('#janela').open || document.querySelector('.menu')) return;
+  const i = D.contas.findIndex(c => c.id === escolhida), n = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (n && D.contas[i + n]) { escolhida = D.contas[i + n].id; desenhar(); $('#jogar')?.focus(); }
+});
+async function vigiar() {
+  let r = null;
+  try { r = await pywebview.api.estado(); } catch { /* painel fechando */ }
+  if (r && r.ok) {
+    const mudou = r.valor.jogo !== E.jogo || r.valor.conta !== E.conta;
+    if (r.valor.motor.falha && !E.trabalho && E.motor && r.valor.motor.falha !== E.motor.falha) avisar(`O motor do controle parou. ${r.valor.motor.falha}`, true);
+    E = r.valor;
+    mostrarEstado();
+    if (mudou && !E.trabalho) { await recarregar(); if (aba === 'garagem' && !$('#janela').open) desenhar(); }
+  }
+  setTimeout(vigiar, E.trabalho ? 400 : 1500);
+}
+async function comecar() {
+  if (!await recarregar()) return;
+  desenhar(); mostrarEstado(); vigiar();
+}
+if (window.pywebview?.api?.inicial) comecar(); else window.addEventListener('pywebviewready', comecar, { once: true });

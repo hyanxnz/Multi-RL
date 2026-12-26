@@ -1,0 +1,20 @@
+# Ferramenta de teste: compara a deadzone da Steam com a nossa. Não vai junto com o app.
+[package]
+name = "medidor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+padforge-types.workspace = true
+padforge-output.workspace = true
+input-xinput.workspace = true
+output-vigem = { path = "../crates/output-vigem", features = ["vigem"] }
+
+[dependencies.windows-sys]
+version = "=0.101.0"
+features = ["Win32_Foundation", "Win32_System_Performance", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"]
+
+[lints.rust]
+unsafe_code = "allow"

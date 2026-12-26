@@ -1,0 +1,20 @@
+[package]
+name = "output-vigem"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints.rust]
+unsafe_code = "deny"
+
+[features]
+vigem = []
+
+[dependencies]
+padforge-types.workspace = true
+padforge-output.workspace = true
+
+[build-dependencies]
+cc = "1"
+

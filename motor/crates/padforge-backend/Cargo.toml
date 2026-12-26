@@ -1,0 +1,15 @@
+[package]
+name = "padforge-backend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+padforge-types = { path = "../padforge-types" }
+
+[features]
+simulation = []

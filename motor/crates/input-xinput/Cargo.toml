@@ -1,0 +1,23 @@
+[package]
+name = "input-xinput"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints.rust]
+unsafe_code = "deny"
+
+[features]
+probe = ["xinput"]
+xinput = ["dep:windows-sys"]
+
+[dependencies]
+padforge-types.workspace = true
+padforge-backend.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.101.0", optional = true, features = [
+    "Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_Input_XboxController",
+] }
+

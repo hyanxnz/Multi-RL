@@ -1,0 +1,3 @@
+# The Visual C++ runtime goes inside, so that the program opens on a new computer.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

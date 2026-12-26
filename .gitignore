@@ -1,0 +1,15 @@
+# Logins, contas e ajustes. Nunca publicar.
+/Multi-RL/
+dados/
+contas.json
+painel.json
+pedido.json
+/backup/
+# Painel antigo
+/painel.pyw
+# Gerados
+/publicar/
+/motor/pronto/
+/motor/target/
+__pycache__/
+*.log
