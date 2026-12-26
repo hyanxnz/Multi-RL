@@ -9,6 +9,7 @@ pedido.json
 /painel.pyw
 # Gerados
 /publicar/
+/video/
 /motor/pronto/
 /motor/target/
 __pycache__/

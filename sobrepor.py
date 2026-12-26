@@ -8,6 +8,7 @@ import json
 import subprocess
 
 import motor
+import idioma
 import sistema
 
 EXE = motor.EXE.with_name("multi-rl-tela.exe")
@@ -60,6 +61,7 @@ def aplicar(escolhas, modo, perfil, previa=0, jogo=False):
     if not ligada(escolhas) or not (previa or jogo):
         CONFIG.unlink(missing_ok=True)
         return
-    sistema.gravar_json(CONFIG, {**escolhas, "modo": modo, "perfil": perfil, "previa": previa})
+    sistema.gravar_json(CONFIG, {**escolhas, "modo": modo, "perfil": perfil, "previa": previa,
+                                  "ingles": idioma.atual == "en"})
     if EXE.is_file() and not aberta():
         subprocess.Popen([str(EXE), str(CONFIG)], cwd=EXE.parent)

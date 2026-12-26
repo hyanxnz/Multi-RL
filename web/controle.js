@@ -3,7 +3,7 @@ const MAX = 32767;
 // Valores que a Steam usa quando nada foi escolhido. O motor próprio usa os mesmos.
 const PADRAO = { interna: 0, externa: 28000, anti: 0, inicio: 1000, fim: 32000 };
 // A Steam mostra 32000 como 100%.
-const CEM = 32000, emPorcento = v => Math.min(100, v / CEM * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+const CEM = 32000, emPorcento = v => Math.min(100, v / CEM * 100).toLocaleString(local(), { maximumFractionDigits: 1 }) + '%';
 const FORMAS_COM_AJUSTE = ['cross', 'circle', 'square'];
 // Sem interna e com a externa em 32000 ou mais, a Steam desliga a deadzone inteira.
 const desligada = a => !(a.interna ?? 0) && (a.externa ?? PADRAO.externa) >= CEM;
@@ -82,12 +82,12 @@ function desenharAnalogico(tela, a, x, y, rastro, pronto) {
 
 function oQueAcontece(a, x, y, saida) {
   const parado = v => Math.abs(v) < .005;
-  if (Math.hypot(x, y) < .01) return ['', 'Analógico solto'];
-  if (parado(saida[0]) && parado(saida[1])) return ['morta', 'Na deadzone: o jogo não recebe nada'];
-  if (parado(saida[0]) && !parado(x)) return ['morta', 'O desvio para o lado foi ignorado'];
-  if (parado(saida[1]) && !parado(y)) return ['morta', 'O desvio para cima ou baixo foi ignorado'];
-  if (Math.max(Math.abs(saida[0]), Math.abs(saida[1])) > .995 || Math.hypot(...saida) > .995) return ['cheio', 'No máximo: o jogo recebe 100%'];
-  return ['vivo', 'O jogo está recebendo o movimento'];
+  if (Math.hypot(x, y) < .01) return ['', T`Analógico solto`];
+  if (parado(saida[0]) && parado(saida[1])) return ['morta', T`Na deadzone: o jogo não recebe nada`];
+  if (parado(saida[0]) && !parado(x)) return ['morta', T`O desvio para o lado foi ignorado`];
+  if (parado(saida[1]) && !parado(y)) return ['morta', T`O desvio para cima ou baixo foi ignorado`];
+  if (Math.max(Math.abs(saida[0]), Math.abs(saida[1])) > .995 || Math.hypot(...saida) > .995) return ['cheio', T`No máximo: o jogo recebe 100%`];
+  return ['vivo', T`O jogo está recebendo o movimento`];
 }
 
 // Controle desenhado, que repete o que a pessoa faz.
@@ -139,4 +139,4 @@ function miniatura(forma) {
 
 const lerControle = () => [...navigator.getGamepads()].find(g => g && g.connected && g.mapping === 'standard') || null;
 const BOTAO_GAMEPAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, SELECT: 8, START: 9, L3: 10, R3: 11, CIMA: 12, BAIXO: 13, ESQUERDA: 14, DIREITA: 15 };
-const NOME_BOTAO = { CIMA: 'D-pad cima', BAIXO: 'D-pad baixo', ESQUERDA: 'D-pad esquerda', DIREITA: 'D-pad direita', START: 'Start / Menu', SELECT: 'Select / View', L3: 'L3 (clique esq.)', R3: 'R3 (clique dir.)', LT: 'LT (gatilho)', RT: 'RT (gatilho)' };
+const NOME_BOTAO = { CIMA: N`D-pad cima`, BAIXO: N`D-pad baixo`, ESQUERDA: N`D-pad esquerda`, DIREITA: N`D-pad direita`, START: 'Start / Menu', SELECT: 'Select / View', L3: N`L3 (clique esq.)`, R3: N`R3 (clique dir.)`, LT: N`LT (gatilho)`, RT: N`RT (gatilho)` };

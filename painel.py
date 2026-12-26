@@ -16,11 +16,13 @@ import webview
 import controle
 import epic
 import esticar
+import idioma
 import loja
 import motor
 import sistema
 import sobrepor
 import versao
+from idioma import T
 from loja import Erro
 
 INICIAR = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -38,7 +40,7 @@ def exposto(funcao):
             return {"ok": False, "erro": str(erro)}
         except Exception as erro:
             # Só o tipo: o texto do erro poderia conter dado de login.
-            return {"ok": False, "erro": f"Algo inesperado aconteceu ({type(erro).__name__})."}
+            return {"ok": False, "erro": T("Algo inesperado aconteceu ({0}).", type(erro).__name__)}
     return dentro
 
 
@@ -112,7 +114,7 @@ class Api:
         return {"contas": self._loja.contas_da_tela(), "perfis": d["perfis"],
                 "ajustes": {**d["ajustes"], "iniciar": self._inicia_com_windows()},
                 "modelos": controle.MODELOS, "temas": sobrepor.TEMAS, "dias": self._loja.dias(),
-                "versao": sistema.VERSAO,
+                "versao": sistema.VERSAO, "idioma": idioma.atual, "textos": idioma.textos(),
                 "motor_falta": motor.falta(), "motor_instalado": motor.instalado(),
                 "tela_cheia": esticar.tela_cheia(), "resolucoes": esticar.resolucoes(),
                 "sugestao": esticar.sugestao(),
@@ -159,7 +161,7 @@ class Api:
     def login_codigo(self, id_conta, texto):
         codigo = epic.achar_codigo(texto)
         if not codigo:
-            raise Erro("Não achei o código. Ele tem 32 letras e números.")
+            raise Erro(T("Não achei o código. Ele tem 32 letras e números."))
         return self._entrar(id_conta, codigo)
 
     @exposto
@@ -167,8 +169,8 @@ class Api:
         """Login na página da Epic, em janela própria. A senha não passa pelo painel."""
         self._loja.conta(id_conta)
         if self._login:
-            raise Erro("A janela da Epic já está aberta.")
-        janela = self._login = webview.create_window("Entrar na Epic Games", html="<body style='background:#121212'>",
+            raise Erro(T("A janela da Epic já está aberta."))
+        janela = self._login = webview.create_window(T("Entrar na Epic Games"), html="<body style='background:#121212'>",
                                        width=520, height=760, background_color="#121212")
         fechou = threading.Event()
 
@@ -197,15 +199,15 @@ class Api:
     def _entrar(self, id_conta, codigo):
         self._livre()
         try:
-            self._trabalho = "Entrando na Epic..."
+            self._trabalho = T("Entrando na Epic...")
             resposta = epic.entrar(codigo)
             outra = next((c["nome"] for c in self._loja.d["contas"] if c["id"] != id_conta
                           and c["epic_id"] == resposta["account_id"]), None)
             if outra:
-                raise Erro(f"Você entrou na mesma conta da Epic de \"{outra}\". "
-                           "Saia dela na página da Epic e entre na outra.")
+                raise Erro(T("Você entrou na mesma conta da Epic de \"{0}\". "
+                             "Saia dela na página da Epic e entre na outra.", outra))
             self._loja.guardar_login(id_conta, resposta)
-            self._trabalho = "Procurando o Rocket League..."
+            self._trabalho = T("Procurando o Rocket League...")
             self._procurar_jogo()
             return True
         finally:
@@ -219,7 +221,7 @@ class Api:
     # --- jogar ---
     def _livre(self):
         if not self._ocupado.acquire(blocking=False):
-            raise Erro("Espere terminar o que já está em andamento.")
+            raise Erro(T("Espere terminar o que já está em andamento."))
 
     def _soltar(self):
         self._trabalho = ""
@@ -236,39 +238,39 @@ class Api:
     def _jogar(self, id_conta):
         conta, ajustes = self._loja.conta(id_conta), self._loja.d["ajustes"]
         if sistema.jogo_aberto():
-            raise Erro("O Rocket League já está aberto. Feche o jogo para trocar de conta.")
+            raise Erro(T("O Rocket League já está aberto. Feche o jogo para trocar de conta."))
         jogo = self._procurar_jogo()
         if not jogo:
-            raise Erro("Não achei o Rocket League. Escolha a pasta em Ajustes.")
+            raise Erro(T("Não achei o Rocket League. Escolha a pasta em Ajustes."))
         if not conta["token"]:
-            raise epic.LoginVencido("Entre nessa conta primeiro.")
+            raise epic.LoginVencido(T("Entre nessa conta primeiro."))
         modo = ajustes["modo"]
         if self._na_steam:
             # O jogo herdaria o Steam Input, por cima do que a pessoa escolheu aqui.
-            raise Erro("Este painel foi aberto pela Steam. Feche e abra direto pelo Multi-RL.exe.")
+            raise Erro(T("Este painel foi aberto pela Steam. Feche e abra direto pelo Multi-RL.exe."))
         if modo == "motor" and motor.falta():
             raise Erro(motor.falta())
         self._preparar_tela()
-        self._trabalho = f"Entrando com {conta['nome']}..."
+        self._trabalho = T("Entrando com {0}...", conta['nome'])
         resposta = epic.renovar(epic.abrir_protegido(conta["token"]))
         self._loja.guardar_login(id_conta, resposta)
         codigo = epic.codigo_do_jogo(resposta["access_token"])
 
         if modo == "motor":
-            self._trabalho = "Ligando o motor do controle..."
+            self._trabalho = T("Ligando o motor do controle...")
             motor.ligar(self._perfil_da_conta(id_conta))
         try:
             if ajustes["esticar"]["ligado"]:
-                self._trabalho = "Esticando a tela..."
+                self._trabalho = T("Esticando a tela...")
                 esticar.ligar(ajustes["esticar"])
             epic.iniciar_jogo(jogo, codigo, resposta["account_id"])
         except Exception:
             motor.PERFIL.unlink(missing_ok=True)
             esticar.desligar()
             raise
-        self._trabalho = "Abrindo o Rocket League..."
+        self._trabalho = T("Abrindo o Rocket League...")
         try:
-            self._esperar(sistema.jogo_aberto, 120, "O Rocket League não abriu. Tente de novo.")
+            self._esperar(sistema.jogo_aberto, 120, T("O Rocket League não abriu. Tente de novo."))
         except Erro:
             motor.PERFIL.unlink(missing_ok=True)  # devolve o controle
             esticar.desligar()  # e a tela
@@ -359,7 +361,7 @@ class Api:
     def perfil_colar(self, texto):
         perfil = controle.do_codigo(texto)
         if not perfil:
-            raise Erro("Esse código não está inteiro. Peça para a pessoa copiar de novo.")
+            raise Erro(T("Esse código não está inteiro. Peça para a pessoa copiar de novo."))
         return self._loja.novo_perfil(perfil)
 
     # --- ajustes ---
@@ -380,7 +382,7 @@ class Api:
         if isinstance(campos.get("esticar"), dict):  # o `antes` é só daqui de dentro
             campos["esticar"] = {k: v for k, v in campos["esticar"].items() if k != "antes"}
         self._loja.ajustar(campos)
-        if "sobrepor" in campos or "modo" in campos:
+        if {"sobrepor", "modo", "idioma"} & campos.keys():
             self._sobrepor()
         if "esticar" in campos and not self._loja.d["ajustes"]["esticar"]["ligado"]:
             esticar.desligar()
@@ -410,7 +412,7 @@ class Api:
             return False
         jogo = jogo_em(Path(achado[0]).parent)
         if not jogo:
-            raise Erro("Esse não é o Rocket League da Epic. Procure em rocketleague\\Binaries\\Win64.")
+            raise Erro(T("Esse não é o Rocket League da Epic. Procure em rocketleague\\Binaries\\Win64."))
         self._loja.ajustar({"jogo": jogo})
         return True
 
@@ -418,11 +420,11 @@ class Api:
     def preparar_motor(self):
         """Baixa e instala o que o motor próprio precisa. Devolve se falta reiniciar o Windows."""
         def passo(estado):
-            self._trabalho = (f"Baixando os drivers... {estado.get('porcento', 0)}%"
-                              if estado.get("fase") == "baixando" else "Instalando. Aceite o aviso do Windows...")
+            self._trabalho = (T("Baixando os drivers... {0}%", estado.get("porcento", 0))
+                              if estado.get("fase") == "baixando" else T("Instalando. Aceite o aviso do Windows..."))
         self._livre()
         try:
-            self._trabalho = "Preparando o motor..."
+            self._trabalho = T("Preparando o motor...")
             return motor.preparar(passo)
         finally:
             self._soltar()
@@ -431,7 +433,7 @@ class Api:
     def remover_motor(self):
         self._livre()
         try:
-            self._trabalho = "Removendo o ajudante..."
+            self._trabalho = T("Removendo o ajudante...")
             motor.remover()
         finally:
             self._soltar()

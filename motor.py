@@ -11,6 +11,7 @@ from pathlib import Path
 
 import controle
 import sistema
+from idioma import T
 
 EXE = sistema.RECURSOS / "motor" / "pronto" / "multi-rl-motor.exe"
 AJUDANTE = EXE.with_name("multi-rl-ajudante.exe")
@@ -19,7 +20,6 @@ PERFIL = sistema.DADOS / "motor" / "perfil.json"
 ESTADO = sistema.DADOS / "motor" / "estado.json"
 PREPARO = sistema.DADOS / "motor" / "preparo.json"
 
-_PREPARAR = "Clique em Preparar para instalar."
 FALHAS = {
     "hide_many": "Tem mais de um controle ligado. Deixe só um e tente de novo.",
     "hide_unsupported": "O motor não consegue esconder este controle. Ligue pelo cabo USB ou jogue com a Deadzone desligada.",
@@ -30,7 +30,7 @@ FALHAS = {
     "hide_inverse": "O HidHide está em modo inverso. Desligue esse modo nele.",
     "hide_others": "O HidHide está desligado, mas tem outros aparelhos na lista. Não mudei nada.",
     "padforge_aberto": "Feche o PadForge primeiro. Os dois não podem cuidar do mesmo controle.",
-    "sem_ajudante": f"Falta instalar o ajudante do motor, ou ele é de outra versão. {_PREPARAR}",
+    "sem_ajudante": "Falta instalar o ajudante do motor, ou ele é de outra versão. Clique em Preparar para instalar.",
     "helper_denied": "O Windows pediu permissão e ela foi negada.",
     "driver_missing": "O ViGEmBus não respondeu. Reinicie o Windows e tente de novo.",
     "driver_version": "A versão do ViGEmBus não serve. Desinstale ela no Windows e clique em Preparar.",
@@ -47,17 +47,19 @@ class ErroMotor(Exception):
 
 
 def explicar(falha):
-    return FALHAS.get(falha, f"O motor do controle não ligou ({falha}). Tente de novo ou jogue com a Deadzone desligada.")
+    if falha in FALHAS:
+        return T(FALHAS[falha])
+    return T("O motor do controle não ligou ({0}). Tente de novo ou jogue com a Deadzone desligada.", T(falha))
 
 
 def falta():
     """O que impede o motor de funcionar neste PC. Vazio: está tudo pronto."""
     drivers = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "drivers"
     if not (EXE.is_file() and AJUDANTE.is_file()):
-        return "Faltam arquivos do motor. Baixe o Multi-RL de novo."
+        return T("Faltam arquivos do motor. Baixe o Multi-RL de novo.")
     if not all((drivers / nome).is_file() for nome in ("ViGEmBus.sys", "HidHide.sys")):
-        return f"O motor precisa de dois drivers gratuitos. {_PREPARAR}"
-    return "" if _ajudante_igual() else FALHAS["sem_ajudante"]
+        return T("O motor precisa de dois drivers gratuitos. Clique em Preparar para instalar.")
+    return "" if _ajudante_igual() else explicar("sem_ajudante")
 
 
 def _ajudante_igual():
@@ -75,14 +77,14 @@ def instalado():
 def _tarefa(nome, passo):
     """Preparar ou remover: o Windows pede permissão uma vez. Devolve se precisa reiniciar."""
     if sistema.jogo_aberto():
-        raise ErroMotor("Feche o Rocket League primeiro.")
+        raise ErroMotor(T("Feche o Rocket League primeiro."))
     desligar()
     PREPARO.parent.mkdir(parents=True, exist_ok=True)
     PREPARO.unlink(missing_ok=True)
     try:
         processo = subprocess.Popen([str(EXE), nome, str(PREPARO)], cwd=EXE.parent)
     except OSError as erro:
-        raise ErroMotor(f"Não consegui abrir o motor do controle ({erro.strerror}).") from None
+        raise ErroMotor(T("Não consegui abrir o motor do controle ({0}).", erro.strerror)) from None
     while processo.poll() is None:
         passo(_estado(PREPARO))
         time.sleep(0.2)
@@ -136,7 +138,7 @@ def ligar(perfil, espera=30):
     try:
         processo = subprocess.Popen([str(EXE), str(PERFIL), str(ESTADO)], cwd=EXE.parent)
     except OSError as erro:
-        raise ErroMotor(f"Não consegui abrir o motor do controle ({erro.strerror}).") from None
+        raise ErroMotor(T("Não consegui abrir o motor do controle ({0}).", erro.strerror)) from None
     limite = time.monotonic() + espera
     while time.monotonic() < limite:
         estado = _estado()
@@ -157,7 +159,7 @@ def desligar(espera=12):
     limite = time.monotonic() + espera
     while rodando():
         if time.monotonic() > limite:
-            raise ErroMotor("O motor do controle ainda está fechando. Tente de novo em instantes.")
+            raise ErroMotor(T("O motor do controle ainda está fechando. Tente de novo em instantes."))
         time.sleep(0.2)
 
 

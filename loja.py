@@ -10,15 +10,17 @@ from pathlib import Path
 import controle
 import epic
 import esticar
+import idioma
 import sistema
 import sobrepor
+from idioma import T
 
 ESTAMPAS = ("hexagonos", "faixas", "setas", "ondas", "raios", "grade", "pontos", "cometa")
 ICONES = ("bola", "foguete", "coroa", "raio", "chama", "estrela", "escudo", "trofeu", "fantasma",
           "caveira", "alvo", "letra")
 CORES = ("#1f8bff", "#ff7a1a", "#19c37d", "#a259ff", "#ff3d71", "#12c2d6", "#ffc21a", "#e6ecff")
 MODOS = ("motor", "normal")  # deadzone ligada (o motor cuida do controle) ou desligada
-AJUSTES = {"jogo": "", "modo": "motor", "ao_jogar": "minimizar", "perfil": "", "animacoes": True, "avisar_versao": True,
+AJUSTES = {"jogo": "", "modo": "motor", "ao_jogar": "minimizar", "perfil": "", "idioma": "auto", "animacoes": True, "avisar_versao": True,
            "sobrepor": sobrepor.PADRAO, "esticar": esticar.PADRAO}
 
 
@@ -41,7 +43,7 @@ def _data(texto):
 def _limpar_nome(nome):
     nome = " ".join(str(nome or "").split())[:24]
     if not nome:
-        raise Erro("Digite um nome para a conta.")
+        raise Erro(T("Digite um nome para a conta."))
     return nome
 
 
@@ -81,11 +83,14 @@ class Loja:
         for velho in ("importou_steam", "aplicado"):
             self.d.pop(velho, None)
         self.d["ajustes"] = {**AJUSTES, **ajustes}
+        if self.d["ajustes"]["idioma"] not in idioma.ESCOLHAS:
+            self.d["ajustes"]["idioma"] = "auto"
+        idioma.definir(self.d["ajustes"]["idioma"])
         self.d["ajustes"]["sobrepor"] = sobrepor.limpar(self.d["ajustes"]["sobrepor"])
         self.d["ajustes"]["esticar"] = esticar.limpar(self.d["ajustes"]["esticar"])
         self.d.setdefault("dias", {})  # minutos de cada conta, por dia
         for i, c in enumerate(self.d["contas"]):
-            for campo, valor in {"id": _novo_id(), "nome": f"Conta {i + 1}", "token": "",
+            for campo, valor in {"id": _novo_id(), "nome": T("Conta {0}", i + 1), "token": "",
                                  "epic_id": "", "epic_nome": "", "ultima": "", "vence": "",
                                  "cor": CORES[i % len(CORES)], "estampa": ESTAMPAS[i % len(ESTAMPAS)],
                                  "icone": ICONES[i % len(ICONES)], "favorita": False, "perfil": "",
@@ -117,12 +122,12 @@ class Loja:
     def restaurar(self, nome):
         arquivo = next((c for c in self._copias() if c.name == nome), None)
         if not arquivo:
-            raise Erro("Essa cópia não existe mais.")
+            raise Erro(T("Essa cópia não existe mais."))
         try:
             volta = json.loads(arquivo.read_text("utf-8"))
             volta["contas"], volta["perfis"]
         except (OSError, ValueError, KeyError, TypeError):
-            raise Erro("Essa cópia está danificada. Nada foi alterado.") from None
+            raise Erro(T("Essa cópia está danificada. Nada foi alterado.")) from None
         with self.trava:
             sistema.gravar_bytes(self.pasta / "copias" / "antes-de-restaurar.json",
                                  self.arquivo.read_bytes())
@@ -140,7 +145,7 @@ class Loja:
     def conta(self, id_conta):
         achada = next((c for c in self.d["contas"] if c["id"] == id_conta), None)
         if not achada:
-            raise Erro("Essa conta não está mais no painel.")
+            raise Erro(T("Essa conta não está mais no painel."))
         return achada
 
     def contas_da_tela(self):
@@ -230,7 +235,7 @@ class Loja:
     def perfil(self, id_perfil):
         achado = next((p for p in self.d["perfis"] if p["id"] == id_perfil), None)
         if not achado:
-            raise Erro("Esse perfil não existe mais.")
+            raise Erro(T("Esse perfil não existe mais."))
         return achado
 
     def perfil_da_conta(self, id_conta):
@@ -253,7 +258,7 @@ class Loja:
     def remover_perfil(self, id_perfil):
         with self.trava:
             if len(self.d["perfis"]) == 1:
-                raise Erro("Precisa sobrar pelo menos um perfil.")
+                raise Erro(T("Precisa sobrar pelo menos um perfil."))
             self.d["perfis"].remove(self.perfil(id_perfil))
             for c in self.d["contas"]:
                 if c["perfil"] == id_perfil:
@@ -276,6 +281,9 @@ class Loja:
                 a["modo"] = campos["modo"]
             if campos.get("ao_jogar") in ("nada", "minimizar", "fechar"):
                 a["ao_jogar"] = campos["ao_jogar"]
+            if campos.get("idioma") in idioma.ESCOLHAS:
+                a["idioma"] = campos["idioma"]
+                idioma.definir(a["idioma"])
             if campos.get("perfil"):
                 a["perfil"] = self.perfil(campos["perfil"])["id"]
             if campos.get("jogo"):

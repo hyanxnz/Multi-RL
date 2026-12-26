@@ -12,6 +12,7 @@ from pathlib import Path
 
 import motor
 import sistema
+from idioma import T
 
 EXE = motor.EXE.with_name("multi-rl-tela.exe")
 CONFIG = sistema.DADOS / "motor" / "esticar.json"
@@ -139,10 +140,10 @@ def preparar_jogo(escolhas):
         if agora == SEM_BORDA:
             return antes or v
         if len(agora) < 2:
-            raise motor.ErroMotor("Abra o Rocket League uma vez antes de usar a Tela esticada.")
+            raise motor.ErroMotor(T("Abra o Rocket League uma vez antes de usar a Tela esticada."))
         if not gravar_video(SEM_BORDA):
-            raise motor.ErroMotor("Não consegui pôr o jogo em Sem borda. No jogo, escolha Sem borda em "
-                                  "Configurações > Vídeo e tente de novo.")
+            raise motor.ErroMotor(T("Não consegui pôr o jogo em Sem borda. No jogo, escolha Sem borda em "
+                                    "Configurações > Vídeo e tente de novo."))
         return v
     # Se a pessoa já mudou no jogo, vale a escolha dela.
     if antes and agora == SEM_BORDA and not gravar_video(antes):
@@ -158,7 +159,7 @@ def ligar(escolhas):
     while atual() != tuple(medida.values()):
         if time.monotonic() > limite:
             desligar()
-            raise motor.ErroMotor("O monitor não aceitou essa resolução. Escolha outra em Na tela.")
+            raise motor.ErroMotor(T("O monitor não aceitou essa resolução. Escolha outra em Na tela."))
         time.sleep(0.1)
 
 

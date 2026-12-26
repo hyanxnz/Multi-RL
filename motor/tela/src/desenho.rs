@@ -12,6 +12,8 @@ pub struct Partes {
     pub esquerdo: bool,
     pub direito: bool,
     pub gatilhos: bool,
+    /// Nomes em inglês, em vez de português.
+    pub ingles: bool,
 }
 
 /// BGRA, com a cor já multiplicada pela transparência, como o Windows pede.
@@ -134,13 +136,14 @@ fn passar(m: &mut Imagem, passo: Passo, l: &Leitura, perfil: Option<&Perfil>, pa
     let parado = passo == Passo::Parado;
     let e = escala;
     let colunas = [LARGURA * 0.27, LARGURA * 0.73];
+    let [controle, jogo, desligado] = if partes.ingles { ["CONTROLLER", "GAME", "Connect your controller"] } else { ["CONTROLE", "JOGO", "Ligue o controle"] };
     if !parado {
         // Os nomes já estão na parte pronta.
     } else if l.ligado {
-        letras.centro(m, "CONTROLE", colunas[0] * e, 9. * e, 13. * e, t.fraco.0);
-        letras.centro(m, "JOGO", colunas[1] * e, 9. * e, 13. * e, t.jogo.0);
+        letras.centro(m, controle, colunas[0] * e, 9. * e, 13. * e, t.fraco.0);
+        letras.centro(m, jogo, colunas[1] * e, 9. * e, 13. * e, t.jogo.0);
     } else {
-        letras.centro(m, "Ligue o controle", LARGURA / 2. * e, 9. * e, 14. * e, t.fraco.0);
+        letras.centro(m, desligado, LARGURA / 2. * e, 9. * e, 14. * e, t.fraco.0);
     }
     let mut y = TOPO;
     let lados: [(bool, &str, fn(&RawGamepad) -> Stick<i16>, Option<Analogico>); 2] = [

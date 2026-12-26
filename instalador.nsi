@@ -32,7 +32,21 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "Apache-2.0"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+; Segue o idioma do Windows. O primeiro vale para quem não usa nenhum dos dois.
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "PortugueseBR"
+LangString FECHE ${LANG_ENGLISH} "Close Multi-RL and Rocket League and try again."
+LangString FECHE ${LANG_PORTUGUESEBR} "Feche o Multi-RL e o Rocket League e tente de novo."
+LangString WINDOWS ${LANG_ENGLISH} "Multi-RL needs 64-bit Windows 10 or 11."
+LangString WINDOWS ${LANG_PORTUGUESEBR} "O Multi-RL precisa do Windows 10 ou 11 de 64 bits."
+LangString PASTA ${LANG_ENGLISH} "Couldn't write to this folder. Choose another one."
+LangString PASTA ${LANG_PORTUGUESEBR} "Não consegui gravar nesta pasta. Escolha outra."
+LangString ATALHO ${LANG_ENGLISH} "Desktop shortcut"
+LangString ATALHO ${LANG_PORTUGUESEBR} "Atalho na área de trabalho"
+LangString AJUDANTE ${LANG_ENGLISH} "Also remove the deadzone helper? Windows will ask for permission."
+LangString AJUDANTE ${LANG_PORTUGUESEBR} "Remover também o ajudante da deadzone? O Windows vai pedir permissão."
+LangString DADOS ${LANG_ENGLISH} "Also delete the saved accounts, sign-ins and profiles? This can't be undone."
+LangString DADOS ${LANG_PORTUGUESEBR} "Apagar também as contas, os logins e os perfis salvos? Não dá para desfazer."
 
 ; Um programa aberto não deixa trocar o próprio arquivo.
 !macro FECHADO arquivo
@@ -40,7 +54,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "Apache-2.0"
     ClearErrors
     FileOpen $0 "${arquivo}" a
     ${If} ${Errors}
-      MessageBox MB_ICONEXCLAMATION "Feche o Multi-RL e o Rocket League e tente de novo." /SD IDOK
+      MessageBox MB_ICONEXCLAMATION "$(FECHE)" /SD IDOK
       SetErrorLevel 2
       Quit
     ${EndIf}
@@ -56,7 +70,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "Apache-2.0"
 Function .onInit
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
-    MessageBox MB_ICONSTOP "O Multi-RL precisa do Windows 10 ou 11 de 64 bits." /SD IDOK
+    MessageBox MB_ICONSTOP "$(WINDOWS)" /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
@@ -73,7 +87,7 @@ Section "Multi-RL" PROGRAMA
   File "${ORIGEM}\LICENCAS-DE-TERCEIROS.txt"
   File /r "${ORIGEM}\_internal"
   ${If} ${Errors}
-    MessageBox MB_ICONSTOP "Não consegui gravar nesta pasta. Escolha outra." /SD IDOK
+    MessageBox MB_ICONSTOP "$(PASTA)" /SD IDOK
     SetErrorLevel 2
     Quit
   ${EndIf}
@@ -90,20 +104,20 @@ Section "Multi-RL" PROGRAMA
   WriteRegDWORD HKCU "${SAIR}" "NoRepair" 1
 SectionEnd
 
-Section "Atalho na área de trabalho"
+Section "$(ATALHO)" ATALHO
   CreateShortcut "$DESKTOP\Multi-RL.lnk" "$INSTDIR\Multi-RL.exe"
 SectionEnd
 
 Section "Uninstall"
   !insertmacro TUDO_FECHADO
   ${If} ${FileExists} "$PROGRAMFILES64\Multi-RL Ajudante\multi-rl-ajudante.exe"
-    MessageBox MB_YESNO|MB_ICONQUESTION "Remover também o ajudante da deadzone? O Windows vai pedir permissão." /SD IDNO IDNO semAjudante
+    MessageBox MB_YESNO|MB_ICONQUESTION "$(AJUDANTE)" /SD IDNO IDNO semAjudante
       InitPluginsDir
       ExecWait '"$INSTDIR\_internal\motor\pronto\multi-rl-motor.exe" remover "$PLUGINSDIR\preparo.json"'
     semAjudante:
   ${EndIf}
   ${If} ${FileExists} "$INSTDIR\dados\*.*"
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também as contas, os logins e os perfis salvos? Não dá para desfazer." /SD IDNO IDNO ficam
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(DADOS)" /SD IDNO IDNO ficam
       RMDir /r "$INSTDIR\dados"
     ficam:
   ${EndIf}

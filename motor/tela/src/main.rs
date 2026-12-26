@@ -64,6 +64,7 @@ struct Config {
     direito: bool,
     gatilhos: bool,
     modo: String,
+    ingles: bool,
     perfil: Perfil,
     /// Processo do painel, enquanto a pessoa está escolhendo o lugar. Zero: sem prévia.
     previa: u32,
@@ -72,7 +73,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             ligado: true, controle: Pad::default(), tema: String::new(), x: 1., y: 0., tamanho: 1., opacidade: 0.8, esquerdo: true, direito: false, gatilhos: true,
-            modo: String::new(), perfil: Perfil::default(), previa: 0,
+            modo: String::new(), ingles: false, perfil: Perfil::default(), previa: 0,
         }
     }
 }
@@ -81,7 +82,7 @@ impl Config {
         serde_json::from_slice(&fs::read(caminho).ok()?).ok()
     }
     fn partes(&self) -> Partes {
-        Partes { esquerdo: self.esquerdo, direito: self.direito, gatilhos: self.gatilhos }
+        Partes { esquerdo: self.esquerdo, direito: self.direito, gatilhos: self.gatilhos, ingles: self.ingles }
     }
     fn zonas(&self) -> Option<&Perfil> {
         (self.modo != "normal").then_some(&self.perfil)
@@ -289,8 +290,8 @@ mod testes {
                     let mut l = Leitura { ligado: n != 0, ..Default::default() };
                     l.controle.left = Stick { x: n, y: n };
                     (l.jogo.left, l.jogo.lt) = (l.controle.left, 255);
-                    for (esquerdo, direito, gatilhos) in [(true, true, true), (false, false, true), (false, false, false)] {
-                        let partes = Partes { esquerdo, direito, gatilhos };
+                    for (esquerdo, direito, gatilhos, ingles) in [(true, true, true, false), (true, true, true, true), (false, false, true, false), (false, false, false, true)] {
+                        let partes = Partes { esquerdo, direito, gatilhos, ingles };
                         let m = Desenho::novo(Some(&p), partes, escala, 0.8, &tema, &mut letras).com(&l, &mut letras);
                         assert_eq!((m.largura, m.altura), desenho::tamanho(partes, escala));
                         // Cor nunca maior que a transparência, senão o Windows borra.

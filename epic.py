@@ -15,6 +15,8 @@ import uuid
 from ctypes import wintypes
 from pathlib import Path
 
+from idioma import T
+
 API = "https://account-public-service-prod.ak.epicgames.com/account/api"
 # Identificação pública do launcher da Epic, igual para todo mundo. Não é segredo seu.
 CLIENTE = "34a02cf8f4414e29b15921876da36f9a"
@@ -46,7 +48,7 @@ def _dpapi(funcao, dados):
     sem_janela = 1  # CRYPTPROTECT_UI_FORBIDDEN
     if not getattr(ctypes.windll.crypt32, funcao)(
             ctypes.byref(entrada), None, None, None, None, sem_janela, ctypes.byref(saida)):
-        raise ErroEpic("O Windows não conseguiu proteger ou abrir o login salvo.")
+        raise ErroEpic(T("O Windows não conseguiu proteger ou abrir o login salvo."))
     try:
         return ctypes.string_at(saida.dados, saida.tamanho)
     finally:
@@ -61,7 +63,7 @@ def abrir_protegido(texto):
     try:
         return _dpapi("CryptUnprotectData", base64.b64decode(texto)).decode()
     except (ErroEpic, ValueError):
-        raise LoginVencido("Não consegui abrir o login salvo neste PC.") from None
+        raise LoginVencido(T("Não consegui abrir o login salvo neste PC.")) from None
 
 
 # --- servidor de contas da Epic ---
@@ -84,13 +86,13 @@ def _pedir(caminho, autorizacao, dados=None):
             corpo = {}
         codigo = corpo.get("errorCode", "")
         if "refresh_token" in codigo:
-            raise LoginVencido("O login desta conta venceu.") from None
+            raise LoginVencido(T("O login desta conta venceu.")) from None
         if "authorization_code" in codigo:
-            raise ErroEpic("Código inválido ou vencido. Pegue um novo no navegador.") from None
-        raise ErroEpic(f"A Epic recusou o pedido ({erro.code}).\n\n"
-                       f"{corpo.get('errorMessage', '')}".strip()) from None
+            raise ErroEpic(T("Código inválido ou vencido. Pegue um novo no navegador.")) from None
+        raise ErroEpic(T("A Epic recusou o pedido ({0}).\n\n{1}", erro.code,
+                         corpo.get("errorMessage", "")).strip()) from None
     except (OSError, ValueError):
-        raise ErroEpic("Não consegui falar com a Epic. Confira sua internet.") from None
+        raise ErroEpic(T("Não consegui falar com a Epic. Confira sua internet.")) from None
 
 
 def achar_codigo(texto):
@@ -128,4 +130,4 @@ def iniciar_jogo(jogo, codigo, conta_epic):
             cwd=executavel.parent)
     except OSError as erro:
         # Sem str(erro) completo: nada do código de acesso pode aparecer na tela.
-        raise ErroEpic(f"Não consegui abrir o jogo ({erro.strerror}).\n\n{executavel}") from None
+        raise ErroEpic(T("Não consegui abrir o jogo ({0}).\n\n{1}", erro.strerror, executavel)) from None

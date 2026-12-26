@@ -1,5 +1,7 @@
 # Multi-RL
 
+**Português** | [English](README.en.md)
+
 Painel para quem tem mais de uma conta do Rocket League na Epic. Você troca de conta em um clique e leva a sua deadzone junto.
 
 ![Garagem](imagens/garagem.png)
@@ -12,6 +14,7 @@ Painel para quem tem mais de uma conta do Rocket League na Epic. Você troca de 
 - Compartilha a sua deadzone por código: copie, mande para um amigo e ele cola em **Controle > Compartilhar**. O código leva só o nome e os ajustes do perfil.
 - Mostra quanto você jogou em cada conta, por dia e por semana. Conta o que você abre pelo painel, enquanto ele estiver aberto ou minimizado.
 - Avisa quando sai versão nova. Baixar é com você.
+- Fala português e inglês. Segue o idioma do Windows, e você pode trocar em **Ajustes > Idioma**.
 - Abre o jogo de dois jeitos:
 
 | Opção | O que acontece |
