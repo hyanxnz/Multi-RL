@@ -31,42 +31,50 @@ unsafe extern "system" fn responder(j: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
     // SAFETY: só repassa ao Windows o que ele mesmo mandou.
     unsafe { DefWindowProcW(j, m, w, l) }
 }
+/// Antes das janelas. Falso se este programa já está aberto.
+#[allow(unsafe_code)]
+pub fn preparar() -> bool {
+    // SAFETY: os nomes terminam em zero e a classe vive até o fim do programa.
+    unsafe {
+        if CreateMutexW(ptr::null(), 0, w!("MultiRL-Tela")).is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
+            return false;
+        }
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let dono = GetModuleHandleW(ptr::null());
+        let classe = WNDCLASSW { lpfnWndProc: Some(responder), hInstance: dono, lpszClassName: w!("MultiRLTela"), ..Default::default() };
+        RegisterClassW(&classe);
+        RegisterHotKey(ptr::null_mut(), 1, MOD_CONTROL | MOD_NOREPEAT, u32::from(VK_F8));
+    }
+    true
+}
+/// Atende o Windows, por todas as janelas, e diz se o atalho foi apertado.
+#[allow(unsafe_code)]
+pub fn atalho() -> bool {
+    let mut apertou = false;
+    // SAFETY: a mensagem é preenchida pelo Windows antes de ser usada.
+    unsafe {
+        let mut m = std::mem::zeroed::<MSG>();
+        while PeekMessageW(&mut m, ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+            apertou |= m.message == WM_HOTKEY;
+            DispatchMessageW(&m);
+        }
+    }
+    apertou
+}
 #[allow(unsafe_code)]
 impl Janela {
-    /// Uma só por vez.
     pub fn nova() -> Option<Self> {
-        // SAFETY: os nomes terminam em zero e a classe vive até o fim do programa.
+        // SAFETY: `preparar` já registrou a classe, e os nomes terminam em zero.
         unsafe {
-            if CreateMutexW(ptr::null(), 0, w!("MultiRL-Tela")).is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
-                return None;
-            }
-            SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-            let dono = GetModuleHandleW(ptr::null());
-            let classe = WNDCLASSW { lpfnWndProc: Some(responder), hInstance: dono, lpszClassName: w!("MultiRLTela"), ..Default::default() };
-            RegisterClassW(&classe);
             // Transparente aos cliques, sem foco, e fora da barra de tarefas e do Alt+Tab.
             let estilo = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
             let janela = CreateWindowExW(estilo, w!("MultiRLTela"), w!("Multi-RL na tela"), WS_POPUP, 0, 0, 1, 1,
-                ptr::null_mut(), ptr::null_mut(), dono, ptr::null());
+                ptr::null_mut(), ptr::null_mut(), GetModuleHandleW(ptr::null()), ptr::null());
             if janela.is_null() {
                 return None;
             }
-            RegisterHotKey(ptr::null_mut(), 1, MOD_CONTROL | MOD_NOREPEAT, u32::from(VK_F8));
             Some(Self { janela, visivel: false })
         }
-    }
-    /// Atende o Windows e diz se o atalho foi apertado.
-    pub fn atalho(&self) -> bool {
-        let mut apertou = false;
-        // SAFETY: a mensagem é preenchida pelo Windows antes de ser usada.
-        unsafe {
-            let mut m = std::mem::zeroed::<MSG>();
-            while PeekMessageW(&mut m, ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
-                apertou |= m.message == WM_HOTKEY;
-                DispatchMessageW(&m);
-            }
-        }
-        apertou
     }
     pub fn na_frente(&self) {
         if self.visivel {
@@ -148,6 +156,36 @@ pub fn vive(pid: u32) -> bool {
         let vive = WaitForSingleObject(p, 0) == WAIT_TIMEOUT;
         CloseHandle(p);
         vive
+    }
+}
+/// A pessoa está no jogo, e não em outra janela?
+#[allow(unsafe_code)]
+pub fn na_frente(jogos: &[u32]) -> bool {
+    let mut pid = 0;
+    // SAFETY: só uma pergunta ao Windows; sem janela na frente, o número continua zero.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
+    jogos.contains(&pid)
+}
+/// A janela sem borda do jogo, que está na frente, já tem este tamanho? Se não, pede ao Windows.
+/// O jogo cresce sozinho quando a tela aumenta, mas não encolhe quando ela diminui.
+#[allow(unsafe_code)]
+pub fn ajustar(jogos: &[u32], largura: i32, altura: i32) -> bool {
+    // SAFETY: a janela pode sumir no meio; o Windows só recusa. O pedido não espera o jogo.
+    unsafe {
+        let j = GetForegroundWindow();
+        let (mut pid, mut r) = (0, RECT::default());
+        GetWindowThreadProcessId(j, &mut pid);
+        if !jogos.contains(&pid) || GetWindowRect(j, &mut r) == 0 {
+            return false;
+        }
+        if GetWindowLongW(j, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION {
+            return true; // em janela, o tamanho é escolha da pessoa
+        }
+        if (r.left, r.top, r.right, r.bottom) == (0, 0, largura, altura) {
+            return true;
+        }
+        SetWindowPos(j, ptr::null_mut(), 0, 0, largura, altura, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        false
     }
 }
 /// A tela do jogo, quando ele está na frente. Na prévia, a tela principal.

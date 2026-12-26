@@ -101,7 +101,6 @@ CONFIG = """<?xml version="1.0" encoding="utf-8"?>
   </runtime>
 </configuration>
 """
-VERSAO = "1.0.0"
 (DESTINO / "Multi-RL.exe.config").write_text(CONFIG, "utf-8")
 (DESTINO / "LICENCAS-DE-TERCEIROS.txt").write_text(licencas(), "utf-8")
 shutil.copy(RAIZ / "LICENSE", DESTINO / "LICENSE.txt")
@@ -118,7 +117,7 @@ if "--zip" in sys.argv:
     # Só o programa. A pasta dados tem os logins e nunca entra.
     publicar = RAIZ / "publicar"
     publicar.mkdir(exist_ok=True)
-    portatil = publicar / f"Multi-RL-{VERSAO}-portatil.zip"
+    portatil = publicar / f"Multi-RL-{sistema.VERSAO}-portatil.zip"
     arquivos = [DESTINO / n for n in ("Multi-RL.exe", "Multi-RL.exe.config", "LICENSE.txt",
                                       "LICENCAS-DE-TERCEIROS.txt")]
     arquivos += [a for a in (DESTINO / "_internal").rglob("*") if a.is_file()]
@@ -130,11 +129,11 @@ if "--zip" in sys.argv:
     makensis = os.environ.get("MAKENSIS") or shutil.which("makensis")
     if not makensis:
         raise SystemExit("Sem o NSIS, o instalador não foi criado.")
-    instalador = publicar / f"Multi-RL-{VERSAO}-instalador.exe"
+    instalador = publicar / f"Multi-RL-{sistema.VERSAO}-instalador.exe"
     with tempfile.TemporaryDirectory() as t:
         icone(Path(t) / "icone.ico")
         lateral(Path(t) / "lateral.bmp")
-        subprocess.run([makensis, "/V2", "/WX", f"/DVERSAO={VERSAO}", f"/DORIGEM={DESTINO}",
+        subprocess.run([makensis, "/V2", "/WX", f"/DVERSAO={sistema.VERSAO}", f"/DORIGEM={DESTINO}",
                         f"/DICONE={Path(t) / 'icone.ico'}", f"/DLATERAL={Path(t) / 'lateral.bmp'}",
                         f"/DSAIDA={instalador}",
                         str(RAIZ / "instalador.nsi")], check=True)

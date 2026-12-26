@@ -15,10 +15,12 @@ import webview
 
 import controle
 import epic
+import esticar
 import loja
 import motor
 import sistema
 import sobrepor
+import versao
 from loja import Erro
 
 INICIAR = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -90,7 +92,7 @@ class Api:
         self._login = None  # janela da Epic, quando aberta
         self._ocupado = threading.Lock()
         self._trabalho = ""
-        self._jogando = None  # (id da conta, início)
+        self._jogando = None  # (id da conta, até quando o tempo já foi somado)
         self._previa = False  # a pessoa está escolhendo o lugar da sobreposição
         self._na_steam = bool(os.environ.get("SteamGameId"))
         self._procurar_jogo()
@@ -109,9 +111,11 @@ class Api:
         d = self._loja.d
         return {"contas": self._loja.contas_da_tela(), "perfis": d["perfis"],
                 "ajustes": {**d["ajustes"], "iniciar": self._inicia_com_windows()},
-                "modelos": controle.MODELOS,
+                "modelos": controle.MODELOS, "temas": sobrepor.TEMAS, "dias": self._loja.dias(),
+                "versao": sistema.VERSAO,
                 "motor_falta": motor.falta(), "motor_instalado": motor.instalado(),
-                "tela_cheia": sobrepor.tela_cheia(),
+                "tela_cheia": esticar.tela_cheia(), "resolucoes": esticar.resolucoes(),
+                "sugestao": esticar.sugestao(),
                 "copias": self._loja.copias(), "estampas": loja.ESTAMPAS, "icones": loja.ICONES,
                 "cores": loja.CORES, "entradas": list(controle.ENTRADAS),
                 "saidas": list(controle.SAIDAS), "jogo_ok": bool(achar_jogo(d["ajustes"]["jogo"])),
@@ -244,6 +248,7 @@ class Api:
             raise Erro("Este painel foi aberto pela Steam. Feche e abra direto pelo Multi-RL.exe.")
         if modo == "motor" and motor.falta():
             raise Erro(motor.falta())
+        self._preparar_tela()
         self._trabalho = f"Entrando com {conta['nome']}..."
         resposta = epic.renovar(epic.abrir_protegido(conta["token"]))
         self._loja.guardar_login(id_conta, resposta)
@@ -253,15 +258,20 @@ class Api:
             self._trabalho = "Ligando o motor do controle..."
             motor.ligar(self._perfil_da_conta(id_conta))
         try:
+            if ajustes["esticar"]["ligado"]:
+                self._trabalho = "Esticando a tela..."
+                esticar.ligar(ajustes["esticar"])
             epic.iniciar_jogo(jogo, codigo, resposta["account_id"])
-        except epic.ErroEpic:
+        except Exception:
             motor.PERFIL.unlink(missing_ok=True)
+            esticar.desligar()
             raise
         self._trabalho = "Abrindo o Rocket League..."
         try:
             self._esperar(sistema.jogo_aberto, 120, "O Rocket League não abriu. Tente de novo.")
         except Erro:
             motor.PERFIL.unlink(missing_ok=True)  # devolve o controle
+            esticar.desligar()  # e a tela
             raise
         self._jogando = (id_conta, time.monotonic())
         self._loja.abriu(id_conta)
@@ -271,6 +281,13 @@ class Api:
         elif ajustes["ao_jogar"] == "fechar":
             threading.Timer(1, self._janela.destroy).start()
         return True
+
+    def _preparar_tela(self):
+        """Sem borda para a Tela esticada, ou o vídeo como a pessoa tinha deixado."""
+        escolhas = self._loja.d["ajustes"]["esticar"]
+        antes = esticar.preparar_jogo(escolhas)
+        if antes != escolhas["antes"]:
+            self._loja.ajustar({"esticar": {"antes": antes}})
 
     @staticmethod
     def _esperar(condicao, segundos, mensagem):
@@ -286,15 +303,20 @@ class Api:
         while True:
             time.sleep(4)
             try:
-                if self._loja.d["ajustes"]["sobrepor"]["ligado"] and sistema.jogo_aberto() \
-                        and sobrepor.EXE.name not in sistema.processos():
+                if sobrepor.ligada(self._loja.d["ajustes"]["sobrepor"]) and sistema.jogo_aberto() \
+                        and not sobrepor.aberta():
                     self._sobrepor()
             except OSError:
                 pass  # tenta de novo na próxima volta
-            if self._jogando and not sistema.jogo_aberto():
-                id_conta, inicio = self._jogando
-                self._jogando = None
-                self._loja.somar_minutos(id_conta, round((time.monotonic() - inicio) / 60))
+            if self._jogando:
+                # De minuto em minuto: se o painel fechar no meio, o que já foi jogado fica.
+                id_conta, somado = self._jogando
+                aberto = sistema.jogo_aberto()
+                minutos = (time.monotonic() - somado) / 60
+                minutos = int(minutos) if aberto else round(minutos)
+                self._jogando = (id_conta, somado + minutos * 60) if aberto else None
+                if minutos:
+                    self._loja.somar_minutos(id_conta, minutos)
 
     def _renovar_vencendo(self):
         for c in list(self._loja.d["contas"]):
@@ -329,14 +351,41 @@ class Api:
     def perfil_remover(self, id_perfil):
         self._loja.remover_perfil(id_perfil)
 
+    @exposto
+    def perfil_codigo(self, id_perfil):
+        return controle.codigo(self._loja.perfil(id_perfil))
+
+    @exposto
+    def perfil_colar(self, texto):
+        perfil = controle.do_codigo(texto)
+        if not perfil:
+            raise Erro("Esse código não está inteiro. Peça para a pessoa copiar de novo.")
+        return self._loja.novo_perfil(perfil)
+
     # --- ajustes ---
+    @exposto
+    def novidade(self):
+        """A versão nova, se houver e a pessoa quiser saber."""
+        return versao.nova() if self._loja.d["ajustes"]["avisar_versao"] else ""
+
+    @exposto
+    def abrir_download(self):
+        webbrowser.open(versao.PAGINA)
+
     @exposto
     def ajustar(self, campos):
         if "iniciar" in campos:
             self._iniciar_com_windows(bool(campos["iniciar"]))
-        self._loja.ajustar({k: v for k, v in campos.items() if k != "jogo"})
+        campos = {k: v for k, v in campos.items() if k != "jogo"}
+        if isinstance(campos.get("esticar"), dict):  # o `antes` é só daqui de dentro
+            campos["esticar"] = {k: v for k, v in campos["esticar"].items() if k != "antes"}
+        self._loja.ajustar(campos)
         if "sobrepor" in campos or "modo" in campos:
             self._sobrepor()
+        if "esticar" in campos and not self._loja.d["ajustes"]["esticar"]["ligado"]:
+            esticar.desligar()
+            if not sistema.jogo_aberto():
+                self._preparar_tela()  # com o jogo aberto, fica para a próxima vez
 
     @exposto
     def sobrepor_previa(self, ligar):

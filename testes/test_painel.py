@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import epic, loja, motor, painel, sistema, sobrepor
+import epic, esticar, loja, motor, painel, sistema, sobrepor
 
 ACHAR_JOGO = painel.achar_jogo  # os testes trocam a busca; aqui fica a de verdade
 
@@ -37,6 +37,8 @@ class Jogar(unittest.TestCase):
         mock.patch.object(motor, "PERFIL", pasta / "perfil.json").start()
         mock.patch.object(sobrepor, "CONFIG", pasta / "sobrepor.json").start()
         self.tela = mock.patch.object(sobrepor.subprocess, "Popen").start()
+        mock.patch.object(esticar, "CONFIG", pasta / "esticar.json").start()
+        self.video = mock.patch.object(esticar, "preparar_jogo", return_value={}).start()
         self.falta = ""
         self.iniciar = mock.patch.object(epic, "iniciar_jogo").start()
         self.addCleanup(mock.patch.stopall)
@@ -111,6 +113,24 @@ class Jogar(unittest.TestCase):
         self.iniciar.side_effect = self.abriu
         self.assertTrue(self.api.jogar(self.id)["ok"])
         self.assertIn('"modo": "normal"', sobrepor.CONFIG.read_text("utf-8"))
+
+    def test_tela_estica_antes_do_jogo_e_volta_se_ele_falhar(self):
+        self.api.ajustar({"modo": "normal", "esticar": {"ligado": True, "largura": 1440, "altura": 1080,
+                                                        "antes": {"Fullscreen": "x"}}})
+        self.assertEqual(self.loja.d["ajustes"]["esticar"]["antes"], {})  # a tela não escreve isto
+        self.video.return_value = {"Fullscreen": "True", "Borderless": "False"}
+        with mock.patch.object(esticar, "ligar") as esticou, mock.patch.object(esticar, "desligar") as voltou:
+            esticou.side_effect = lambda e: self.iniciar.assert_not_called()
+            self.iniciar.side_effect = epic.ErroEpic("Não abriu.")
+            self.assertFalse(self.api.jogar(self.id)["ok"])
+            voltou.assert_called_once()
+            self.iniciar.reset_mock()
+            self.iniciar.side_effect = self.abriu
+            self.assertTrue(self.api.jogar(self.id)["ok"])
+            voltou.assert_called_once()
+            self.assertEqual(self.loja.d["ajustes"]["esticar"]["antes"]["Fullscreen"], "True")
+            self.api.ajustar({"esticar": {"ligado": False}})
+            self.assertEqual(voltou.call_count, 2)
 
     def test_acha_o_jogo_na_pasta_padrao_e_depois_do_login(self):
         with tempfile.TemporaryDirectory() as t:

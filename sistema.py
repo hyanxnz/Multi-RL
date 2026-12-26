@@ -8,6 +8,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 NOME = "Multi-RL"
+VERSAO = "1.2.0"
 EMPACOTADO = getattr(sys, "frozen", False)
 FONTE = Path(__file__).resolve().parent
 # Pronto: a pasta do .exe. Em desenvolvimento: a mesma pasta, dentro do projeto.

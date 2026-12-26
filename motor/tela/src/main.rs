@@ -1,15 +1,19 @@
 //! Mostra por cima do jogo o que sai do controle e o que o jogo recebe.
-//! `multi-rl-tela <sobrepor.json>`
+//! `multi-rl-tela <sobrepor.json>`, ou `multi-rl-tela esticar <esticar.json>` (ver esticar.rs)
 //!
 //! É uma janela comum do Windows, transparente e que não recebe cliques. Não abre, não lê e não
 //! altera o processo do jogo. O painel muda o arquivo e a mudança vale na hora; apagar o arquivo
 //! fecha. Termina sozinha quando o jogo e a prévia do painel terminam. Ctrl+F8 esconde e mostra.
 #![windows_subsystem = "windows"]
 mod desenho;
+mod esticar;
 mod janela;
+mod pad;
+mod tema;
 mod texto;
 use base::{conta::{Conta, Perfil}, fio::{Escuta, Leitura}};
 use desenho::{Desenho, Partes};
+use padforge_types::Buttons;
 use serde::Deserialize;
 use std::{
     fs,
@@ -23,9 +27,34 @@ const ESPERA: Duration = Duration::from_secs(20);
 /// Umas 60 imagens por segundo bastam para os olhos, e sobra processador para o jogo.
 const QUADRO: Duration = Duration::from_millis(15);
 
+/// O desenho do controle, com lugar e tamanho próprios.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct Pad {
+    ligado: bool,
+    x: f32,
+    y: f32,
+    tamanho: f32,
+    opacidade: f32,
+    /// "xbox" ou "playstation"
+    botoes: String,
+    direcional: bool,
+    direito: bool,
+    menu: bool,
+}
+impl Pad {
+    fn partes(&self) -> pad::Partes {
+        pad::Partes { playstation: self.botoes == "playstation", direcional: self.direcional, direito: self.direito, menu: self.menu }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
 struct Config {
+    /// Mostrar a deadzone.
+    ligado: bool,
+    controle: Pad,
+    tema: String,
     /// Lugar na tela, de 0 (esquerda, alto) a 1 (direita, baixo).
     x: f32,
     y: f32,
@@ -42,7 +71,7 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            x: 1., y: 0., tamanho: 1., opacidade: 0.8, esquerdo: true, direito: false, gatilhos: true,
+            ligado: true, controle: Pad::default(), tema: String::new(), x: 1., y: 0., tamanho: 1., opacidade: 0.8, esquerdo: true, direito: false, gatilhos: true,
             modo: String::new(), perfil: Perfil::default(), previa: 0,
         }
     }
@@ -78,10 +107,7 @@ impl Direto {
                 qual = None;
                 return Leitura::default();
             };
-            let mut l = Leitura { ligado: true, controle, jogo: if normal { controle } else { conta.aplicar(&controle) } };
-            // Só o que aparece importa para saber se mudou.
-            (l.controle.buttons, l.jogo.buttons) = Default::default();
-            l
+            Leitura { ligado: true, controle, jogo: if normal { controle } else { conta.aplicar(&controle) } }
         })))
     }
     fn ler(&mut self, conta: &Conta, normal: bool) -> Leitura {
@@ -90,14 +116,20 @@ impl Direto {
 }
 
 /// Uma imagem de exemplo em arquivo, para conferir o desenho sem abrir janela.
-fn foto(config: &Config, saida: &Path, v: [i16; 6]) {
+fn foto(config: &Config, saida: &Path, v: [i16; 6], botoes: Option<i16>) {
+    let Some(tema) = tema::Tema::de(&config.tema) else {
+        return;
+    };
     let mut l = Leitura { ligado: true, ..Default::default() };
     (l.controle.left.x, l.controle.left.y, l.controle.right.x, l.controle.right.y) = (v[0], v[1], v[2], v[3]);
     (l.controle.lt, l.controle.rt) = (v[4] as u8, v[5] as u8);
     l.jogo = if config.zonas().is_some() { Conta::from(&config.perfil).aplicar(&l.controle) } else { l.controle };
-    let m = {
+    let m = if let Some(b) = botoes {
+        l.controle.buttons = Buttons::from_mask(b as u16);
+        pad::desenhar(&l, config.controle.partes(), config.controle.tamanho, config.controle.opacidade, &tema, &mut texto::Letras::novas())
+    } else {
         let letras = &mut texto::Letras::novas();
-        Desenho::novo(config.zonas(), config.partes(), config.tamanho, config.opacidade, letras).com(&l, letras)
+        Desenho::novo(config.zonas(), config.partes(), config.tamanho, config.opacidade, &tema, letras).com(&l, letras)
     };
     let mut b = format!("{} {}\n", m.largura, m.altura).into_bytes();
     b.extend(m.pontos);
@@ -109,18 +141,29 @@ fn main() {
     let Some(caminho) = args.first() else {
         return;
     };
+    if let [modo, arquivo] = &args[..]
+        && modo.as_os_str() == "esticar"
+    {
+        return esticar::rodar(arquivo);
+    }
     let Some(mut config) = Config::ler(caminho) else {
         return;
     };
     if let [_, saida, valores] = &args[..] {
         let v: Vec<i16> = valores.to_string_lossy().split(',').filter_map(|n| n.parse().ok()).collect();
-        if let Ok(v) = v.try_into() {
-            foto(&config, saida, v);
+        if let Some((v, resto)) = v.split_first_chunk() {
+            foto(&config, saida, *v, resto.first().copied());
         }
         return;
     }
-    let Some(mut janela) = janela::Janela::nova() else {
-        return; // já existe uma
+    if !janela::preparar() {
+        return; // já está aberto
+    }
+    let (Some(mut janela), Some(mut janela_pad)) = (janela::Janela::nova(), janela::Janela::nova()) else {
+        return;
+    };
+    let Some(mut tema) = tema::Tema::de(&config.tema) else {
+        return;
     };
     let mut escuta = Escuta::nova(Duration::from_millis(8));
     let mut direto = Direto::novo();
@@ -130,6 +173,7 @@ fn main() {
     let mut lido: Option<SystemTime> = data(caminho);
     let mut do_motor: Option<(Instant, Leitura)> = None;
     let mut antes: Option<(Leitura, janela::Lugar)> = None;
+    let mut antes_pad: Option<(Leitura, janela::Lugar)> = None;
     let mut desenho: Option<(i32, Desenho)> = None;
     let mut quadro = Instant::now();
     let (mut ver, mut vivo) = (Instant::now(), Instant::now());
@@ -137,7 +181,7 @@ fn main() {
     let mut escondida = false;
     let mut olhar = Instant::now();
     loop {
-        if janela.atalho() {
+        if janela::atalho() {
             escondida = !escondida;
         }
         let agora = Instant::now();
@@ -154,6 +198,7 @@ fn main() {
                 return;
             }
             janela.na_frente();
+            janela_pad.na_frente();
             if escuta.is_none() {
                 escuta = Escuta::nova(Duration::from_millis(8));
             }
@@ -165,8 +210,9 @@ fn main() {
                 novo if novo != lido => {
                     if let Some(nova) = Config::ler(caminho) {
                         config = nova;
+                        tema = tema::Tema::de(&config.tema).unwrap_or(tema);
                         conta = Conta::from(&config.perfil);
-                        (antes, desenho) = (None, None);
+                        (antes, antes_pad, desenho) = (None, None, None);
                     }
                     lido = novo;
                 }
@@ -181,21 +227,43 @@ fn main() {
         }
         let Some(monitor) = lugar else {
             janela.esconder();
-            antes = None;
+            janela_pad.esconder();
+            (antes, antes_pad) = (None, None);
             continue;
         };
         let leitura = match do_motor {
             Some((quando, l)) if quando.elapsed() < Duration::from_millis(500) => l,
             _ => direto.ler(&conta, config.modo == "normal"),
         };
-        if antes == Some((leitura, monitor)) || agora < quadro {
+        if agora < quadro {
+            continue;
+        }
+        // Só o que aparece em cada uma importa para saber se mudou.
+        let do_pad = Leitura { jogo: Default::default(), ..leitura };
+        let mut leitura = leitura;
+        (leitura.controle.buttons, leitura.jogo.buttons) = Default::default();
+        let p = &config.controle;
+        if !p.ligado {
+            janela_pad.esconder();
+        } else if antes_pad != Some((do_pad, monitor)) {
+            antes_pad = Some((do_pad, monitor));
+            quadro = agora + QUADRO;
+            let escala = (p.tamanho.clamp(0.6, 2.) * monitor.altura as f32 / 1080.).max(0.5);
+            let imagem = pad::desenhar(&do_pad, p.partes(), escala, p.opacidade.clamp(0., 1.), &tema, &mut letras);
+            janela_pad.mostrar(&imagem, monitor, (p.x.clamp(0., 1.), p.y.clamp(0., 1.)));
+        }
+        if !config.ligado {
+            janela.esconder();
+            continue;
+        }
+        if antes == Some((leitura, monitor)) {
             continue;
         }
         antes = Some((leitura, monitor));
         quadro = agora + QUADRO;
         let escala = (config.tamanho.clamp(0.6, 2.) * monitor.altura as f32 / 1080.).max(0.5);
         if desenho.as_ref().is_none_or(|d| d.0 != monitor.altura) {
-            let novo = Desenho::novo(config.zonas(), config.partes(), escala, config.opacidade.clamp(0.2, 1.), &mut letras);
+            let novo = Desenho::novo(config.zonas(), config.partes(), escala, config.opacidade.clamp(0., 1.), &tema, &mut letras);
             desenho = Some((monitor.altura, novo));
         }
         let Some((_, pronto)) = &desenho else {
@@ -213,6 +281,7 @@ mod testes {
     #[test]
     fn desenha_em_qualquer_tamanho_sem_sair_da_imagem() {
         let mut letras = texto::Letras::novas();
+        let tema = tema::Tema::de("").unwrap();
         for forma in ["cross", "circle", "square", "steam", "nenhuma", "calibrada"] {
             let p: Perfil = serde_json::from_str(&format!(r#"{{"esquerdo":{{"forma":"{forma}","interna":16000,"externa":32767}}}}"#)).unwrap();
             for escala in [0.5, 1., 2.7] {
@@ -222,7 +291,7 @@ mod testes {
                     (l.jogo.left, l.jogo.lt) = (l.controle.left, 255);
                     for (esquerdo, direito, gatilhos) in [(true, true, true), (false, false, true), (false, false, false)] {
                         let partes = Partes { esquerdo, direito, gatilhos };
-                        let m = Desenho::novo(Some(&p), partes, escala, 0.8, &mut letras).com(&l, &mut letras);
+                        let m = Desenho::novo(Some(&p), partes, escala, 0.8, &tema, &mut letras).com(&l, &mut letras);
                         assert_eq!((m.largura, m.altura), desenho::tamanho(partes, escala));
                         // Cor nunca maior que a transparência, senão o Windows borra.
                         assert!(m.pontos.chunks_exact(4).all(|p| p[..3].iter().all(|c| *c <= p[3])));
@@ -232,8 +301,38 @@ mod testes {
         }
     }
     #[test]
+    fn controle_acende_o_que_foi_apertado_em_todos_os_temas() {
+        let mut letras = texto::Letras::novas();
+        let temas = tema::Tema::todos();
+        assert_eq!(temas.len(), 7);
+        for tema in &temas {
+            for playstation in [false, true] {
+                let partes = pad::Partes { playstation, direcional: true, direito: true, menu: true };
+                let mut foto = |mascara: u16, fundo: f32| {
+                    let mut l = Leitura::default();
+                    l.controle.buttons = Buttons::from_mask(mascara);
+                    pad::desenhar(&l, partes, 1., fundo, tema, &mut letras).pontos
+                };
+                let solto = foto(0, 0.);
+                assert_eq!(solto[..4], [0; 4]); // sem fundo, o canto é vazio
+                for i in 0..14 {
+                    assert_ne!(foto(1 << i, 0.), solto, "{} botão {i}", tema.id);
+                }
+                assert_eq!(foto(0, 1.)[(64 * 216 + 108) * 4 + 3], 255); // fundo cheio
+                assert!(foto(0xFFFF, 0.5).chunks_exact(4).all(|p| p[..3].iter().all(|c| *c <= p[3])));
+            }
+        }
+        for (escala, n) in [(0.5, i16::MIN), (2.7, i16::MAX)] {
+            let mut l = Leitura::default();
+            (l.controle.left, l.controle.lt) = (Stick { x: n, y: n }, 255);
+            let m = pad::desenhar(&l, pad::Partes::default(), escala, 0.3, &temas[0], &mut letras);
+            assert_eq!((m.largura, m.altura), pad::tamanho(pad::Partes::default(), escala));
+        }
+        assert_eq!(tema::Tema::de("não existe").unwrap().id, "classico");
+    }
+    #[test]
     fn configuracao_incompleta_usa_o_padrao() {
         let c: Config = serde_json::from_str(r#"{"x":0.5,"modo":"normal"}"#).unwrap();
-        assert!(c.esquerdo && c.zonas().is_none() && c.previa == 0);
+        assert!(c.ligado && !c.controle.ligado && c.esquerdo && c.zonas().is_none() && c.previa == 0);
     }
 }

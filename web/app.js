@@ -1,5 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
+let versaoNova = '';
 let D = null, E = { jogo: false, trabalho: '', conta: null };
 let aba = 'garagem', escolhida = null, pararBoost = null, perfilAberto = null, parte = 'esquerdo';
 
@@ -162,7 +163,43 @@ function garagem() {
   }
   return el('div', { class: 'garagem', style: `--cor:${cor}` }, palco,
     el('section', { class: 'fila', 'aria-label': 'Contas' }, el('div', { class: 'banners' }, D.contas.map(banner),
-      el('button', { class: 'nova', textContent: '+ Adicionar conta', onclick: () => editar() }))));
+      el('button', { class: 'nova', textContent: '+ Adicionar conta', onclick: () => editar() }))),
+    D.contas.length > 0 && tempoDeJogo());
+}
+// Minutos por dia, uma cor por conta: a mesma que ela já tem no painel.
+let porSemana = false;
+function tempoDeJogo() {
+  const dias = D.dias.map(d => ({ data: new Date(d.data + 'T12:00'), contas: d.contas }));
+  const dia = (d, o) => d.toLocaleDateString('pt-BR', o).replace('.', ''), curto = d => dia(d, { day: '2-digit', month: '2-digit' });
+  const grupos = porSemana
+    ? [0, 7, 14, 21].map(i => ({ dias: dias.slice(i, i + 7), nome: i === 21 ? 'Últimos 7' : `${curto(dias[i].data)} a ${curto(dias[i + 6].data)}` }))
+    : dias.slice(-7).map((d, i) => ({ dias: [d], nome: i === 6 ? 'Hoje' : dia(d.data, { weekday: 'short' }), inteiro: dia(d.data, { weekday: 'long', day: 'numeric', month: 'long' }) }));
+  const series = [...D.contas.map(c => ({ id: c.id, nome: c.nome, cor: c.cor })), { nome: 'Removidas', cor: '#7d89b0' }];
+  const soma = (ds, s) => ds.reduce((t, d) => t + Object.entries(d.contas).reduce((u, [id, m]) => u + ((s.id ? id === s.id : !conta(id)) ? m : 0), 0), 0);
+  for (const g of grupos) { g.partes = series.map(s => [s, soma(g.dias, s)]).filter(p => p[1]); g.total = g.partes.reduce((t, p) => t + p[1], 0); }
+  const maior = Math.max(...grupos.map(g => g.total)), geral = ds => series.reduce((t, s) => t + soma(ds, s), 0);
+  const mostrados = grupos.flatMap(g => g.dias), legenda = series.map(s => [s, soma(mostrados, s)]).filter(p => p[1]).sort((a, b) => b[1] - a[1]);
+  const dica = el('div', { class: 'dica-barra', hidden: true });
+  const linha = ([s, m]) => el('li', {}, el('i', { style: `background:${s.cor}` }), el('span', { textContent: s.nome }), el('b', { textContent: tempo(m) }));
+  const mostrar = (g, b) => {
+    dica.replaceChildren(el('strong', { textContent: `${g.inteiro || g.nome}: ${tempo(g.total)}` }), el('ul', {}, g.partes.map(linha)));
+    dica.hidden = false;
+    const r = b.getBoundingClientRect(), p = b.offsetParent.getBoundingClientRect();
+    dica.style.left = Math.max(0, Math.min(p.width - dica.offsetWidth, r.left - p.left + r.width / 2 - dica.offsetWidth / 2)) + 'px';
+    dica.style.bottom = p.bottom - r.top + 6 + 'px';
+  };
+  const barras = grupos.map(g => {
+    const esconder = () => { dica.hidden = true; };
+    const b = el('div', { class: 'coluna', tabIndex: 0, role: 'img', 'aria-label': `${g.inteiro || g.nome}: ${tempo(g.total)}. ${g.partes.map(([s, m]) => `${s.nome}, ${tempo(m)}`).join('; ')}`, onmouseenter: () => mostrar(g, b), onmouseleave: esconder, onfocus: () => mostrar(g, b), onblur: esconder },
+      el('div', { class: 'pilha' }, g.total === maior && maior > 0 && el('em', { textContent: tempo(g.total) }), g.partes.map(([s, m]) => el('i', { style: `height:${m / maior * 100}%;background:${s.cor}` })).reverse()), el('small', { textContent: g.nome }));
+    return b;
+  });
+  const faixa = (nome, semana) => el('button', { class: 'bt', textContent: nome, 'aria-pressed': String(porSemana === semana), onclick: () => { porSemana = semana; desenhar(); } });
+  return el('section', { class: 'tempo', 'aria-label': 'Tempo de jogo' },
+    el('div', {}, el('h2', { textContent: 'Tempo de jogo' }), el('div', { class: 'fichas' }, ficha('Hoje', tempo(geral(dias.slice(-1)))), ficha('Últimos 7 dias', tempo(geral(dias.slice(-7))))),
+      el('div', { class: 'cantos dois' }, faixa('Por dia', false), faixa('Por semana', true))),
+    maior ? el('div', { class: 'grafico' }, barras, dica) : el('p', { class: 'sub', textContent: 'O tempo começa a contar no próximo jogo que você abrir pelo painel, separado por conta.' }),
+    maior > 0 && el('ul', { class: 'legenda' }, legenda.map(linha)));
 }
 const MODOS = {
   motor: ['Deadzone ligada', 'O jogo abre com o seu perfil de controle.'],
@@ -331,6 +368,28 @@ function controle() {
         el('button', { class: 'bt', textContent: n, onclick: async () => { fechar(); await salvarJa(); const r = await pedir('perfil_novo', { ...m, nome: n }); if (r.ok) trocar(async () => { perfilAberto = r.valor; }); } }))),
       el('div', { class: 'pe' }, el('button', { class: 'bt', textContent: 'Cancelar', onclick: () => fechar() }))));
   };
+  const compartilhar = async () => {
+    await salvarJa();
+    const r = await pedir('perfil_codigo', p.id);
+    if (!r.ok) return;
+    const meu = el('textarea', { class: 'campo codigo', id: 'meu-codigo', readOnly: true, value: r.valor, rows: 3, onfocus: () => meu.select() });
+    const dele = el('textarea', { class: 'campo codigo', id: 'codigo-dele', rows: 3, placeholder: 'Cole aqui o código que você recebeu' });
+    const copiar = el('button', { type: 'button', class: 'bt forte', textContent: 'Copiar', onclick: () => { meu.focus(); meu.select(); copiar.textContent = document.execCommand('copy') ? 'Copiado' : 'Use Ctrl+C'; } });
+    const receber = async e => {
+      e.preventDefault();
+      if (!dele.value.trim()) return dele.focus();
+      const n = await pedir('perfil_colar', dele.value);
+      if (!n.ok) return;
+      fechar(); perfilAberto = n.valor; await recarregar(); desenhar();
+      const novo = perfil(n.valor), c = conta(escolhida);
+      if (c && await confirmar(`${novo.nome} foi adicionado`, `Quer usar esta deadzone em ${c.nome} agora?`, 'Usar')) { await pedir('editar', c.id, { perfil: novo.id }); await recarregar(); desenhar(); avisar(`${c.nome} agora usa ${novo.nome}.`); }
+    };
+    const fechar = janela(el('form', { class: 'dentro', onsubmit: receber }, el('h2', { textContent: 'Compartilhar deadzone' }),
+      el('label', { class: 'rotulo', htmlFor: 'meu-codigo', textContent: `Código de ${p.nome}` }), meu, el('div', { style: 'margin:10px 0 6px' }, copiar),
+      el('p', { class: 'sub', textContent: 'Leva só o nome e os ajustes deste perfil. Nada da sua conta vai junto.' }),
+      el('label', { class: 'rotulo', style: 'margin-top:22px', htmlFor: 'codigo-dele', textContent: 'Recebeu um código?' }), dele,
+      el('div', { class: 'pe' }, el('button', { type: 'button', class: 'bt', textContent: 'Fechar', onclick: () => fechar() }), el('button', { class: 'bt', textContent: 'Adicionar perfil' }))));
+  };
   const mudaParte = x => { parte = x; desenhar(); };
   const ANALOGICO = parte === 'esquerdo' || parte === 'direito';
   const visor = el('div', { class: 'osciloscopio' }), ajustes = el('div');
@@ -422,6 +481,7 @@ function controle() {
   const escolha = el('select', { class: 'campo', 'aria-label': 'Perfil', onchange: async () => { await salvarJa(); perfilAberto = escolha.value; desenhar(); } }, D.perfis.map(x => el('option', { value: x.id, textContent: x.nome + (x.id === D.ajustes.perfil ? ' (padrão)' : ''), selected: x === p })));
   return el('div', { class: 'pagina' },
     el('div', { class: 'cab' }, el('h1', { textContent: 'Controle' }), el('span', { class: 'salvo', role: 'status', textContent: 'Salvo' }), escolha,
+      el('button', { class: 'bt', textContent: 'Compartilhar', onclick: compartilhar }),
       el('button', { class: 'bt', textContent: 'Novo', onclick: novo }),
       el('button', { class: 'bt', textContent: 'Renomear', onclick: async () => { const n = await pedirTexto('Renomear perfil', 'Nome do perfil', p.nome, 'Salvar'); if (n) { p.nome = n; trocar(salvarJa); } } }),
       p.id !== D.ajustes.perfil && el('button', { class: 'bt', textContent: 'Tornar padrão', onclick: () => trocar(async () => { await salvarJa(); await pedir('ajustar', { perfil: p.id }); }) }),
@@ -443,12 +503,13 @@ function ajustes() {
   return el('div', { class: 'pagina' }, el('h1', { textContent: 'Ajustes' }),
     grupo('Jogo',
       item('Rocket League', D.jogo_ok ? a.jogo : 'Não encontrei o jogo.', el('button', { class: 'bt', textContent: 'Escolher', onclick: escolherJogo })),
-      item('Ao abrir o jogo', 'O que acontece com o painel.', el('select', { class: 'campo', 'aria-label': 'Ao abrir o jogo', onchange: e => mudar({ ao_jogar: e.target.value }) }, [['minimizar', 'Minimizar'], ['fechar', 'Fechar'], ['nada', 'Continuar aberto']].map(([v, t]) => el('option', { value: v, textContent: t, selected: a.ao_jogar === v }))))),
+      item('Ao abrir o jogo', 'O que acontece com o painel. Se ele fechar, o tempo de jogo não é contado.', el('select', { class: 'campo', 'aria-label': 'Ao abrir o jogo', onchange: e => mudar({ ao_jogar: e.target.value }) }, [['minimizar', 'Minimizar'], ['fechar', 'Fechar'], ['nada', 'Continuar aberto']].map(([v, t]) => el('option', { value: v, textContent: t, selected: a.ao_jogar === v }))))),
     grupo('Deadzone',
       item('Ao jogar', MODOS[a.modo][1], el('select', { class: 'campo', 'aria-label': 'Modo', onchange: e => mudar({ modo: e.target.value }) }, Object.entries(MODOS).map(([v, [t]]) => el('option', { value: v, textContent: t, selected: a.modo === v })))),
       item('Motor do controle', D.motor_falta || 'Pronto. Um controle por vez, de preferência no cabo USB.', D.motor_falta && botaoMotor(), D.motor_instalado && el('button', { class: 'bt', textContent: 'Remover', onclick: removerMotor }))),
     grupo('Painel',
       item('Iniciar com o Windows', '', chave('iniciar', 'Iniciar com o Windows')),
+      item('Avisar quando sair versão nova', `Você tem a ${D.versao}. O painel só pergunta ao GitHub qual é a última; nada é baixado sozinho.`, chave('avisar_versao', 'Avisar quando sair versão nova')),
       item('Animações', 'O boost e o emblema da Garagem.', chave('animacoes', 'Animações'))),
     grupo('Segurança',
       item('Logins salvos', 'Protegidos pelo Windows. Só abrem no seu usuário deste PC.', el('button', { class: 'bt', textContent: 'Abrir pasta', onclick: () => pedir('abrir_dados') })),
@@ -469,7 +530,7 @@ function desenhar() {
 function mostrarEstado() {
   $('#trabalho').hidden = !E.trabalho;
   $('#trabalho-texto').textContent = E.trabalho;
-  $('#luzes').replaceChildren(...(E.motor?.ligado ? [el('span', { class: 'on', textContent: 'Motor ligado' })] : []), el('span', { class: E.jogo ? 'on' : '', textContent: E.jogo ? 'Jogo aberto' : 'Jogo fechado' }));
+  $('#luzes').replaceChildren(...(versaoNova ? [el('button', { class: 'bt forte', textContent: `Baixar versão ${versaoNova}`, onclick: () => pedir('abrir_download') })] : []), ...(E.motor?.ligado ? [el('span', { class: 'on', textContent: 'Motor ligado' })] : []), el('span', { class: E.jogo ? 'on' : '', textContent: E.jogo ? 'Jogo aberto' : 'Jogo fechado' }));
   document.querySelectorAll('#jogar, .modos button').forEach(b => { b.disabled = !!E.trabalho || E.jogo; });
 }
 document.querySelectorAll('[data-aba]').forEach(b => { b.onclick = () => { if (aba !== b.dataset.aba) { aba = b.dataset.aba; $('#palco').scrollTop = 0; desenhar(); } }; });
@@ -494,5 +555,7 @@ async function vigiar() {
 async function comecar() {
   if (!await recarregar()) return;
   desenhar(); mostrarEstado(); vigiar();
+  const r = await pedir('novidade');
+  if (r.ok && r.valor) { versaoNova = r.valor; mostrarEstado(); }
 }
 if (window.pywebview?.api?.inicial) comecar(); else window.addEventListener('pywebviewready', comecar, { once: true });

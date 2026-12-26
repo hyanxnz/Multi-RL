@@ -4,11 +4,12 @@ import json
 import re
 import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import controle
 import epic
+import esticar
 import sistema
 import sobrepor
 
@@ -17,8 +18,8 @@ ICONES = ("bola", "foguete", "coroa", "raio", "chama", "estrela", "escudo", "tro
           "caveira", "alvo", "letra")
 CORES = ("#1f8bff", "#ff7a1a", "#19c37d", "#a259ff", "#ff3d71", "#12c2d6", "#ffc21a", "#e6ecff")
 MODOS = ("motor", "normal")  # deadzone ligada (o motor cuida do controle) ou desligada
-AJUSTES = {"jogo": "", "modo": "motor", "ao_jogar": "minimizar", "perfil": "", "animacoes": True,
-           "sobrepor": sobrepor.PADRAO}
+AJUSTES = {"jogo": "", "modo": "motor", "ao_jogar": "minimizar", "perfil": "", "animacoes": True, "avisar_versao": True,
+           "sobrepor": sobrepor.PADRAO, "esticar": esticar.PADRAO}
 
 
 class Erro(Exception):
@@ -81,6 +82,8 @@ class Loja:
             self.d.pop(velho, None)
         self.d["ajustes"] = {**AJUSTES, **ajustes}
         self.d["ajustes"]["sobrepor"] = sobrepor.limpar(self.d["ajustes"]["sobrepor"])
+        self.d["ajustes"]["esticar"] = esticar.limpar(self.d["ajustes"]["esticar"])
+        self.d.setdefault("dias", {})  # minutos de cada conta, por dia
         for i, c in enumerate(self.d["contas"]):
             for campo, valor in {"id": _novo_id(), "nome": f"Conta {i + 1}", "token": "",
                                  "epic_id": "", "epic_nome": "", "ultima": "", "vence": "",
@@ -128,6 +131,7 @@ class Loja:
             for c in volta["contas"]:
                 if c.get("id") in atuais:
                     c.update({k: atuais[c["id"]][k] for k in ("token", "epic_id", "vence")})
+            volta["dias"] = self.d["dias"]
             self.d = volta
             self._completar()
             self.salvar()
@@ -209,7 +213,18 @@ class Loja:
                 self.conta(id_conta)["minutos"] += minutos
             except Erro:
                 return
+            dia = self.d["dias"].setdefault(f"{datetime.now():%Y-%m-%d}", {})
+            dia[id_conta] = dia.get(id_conta, 0) + minutos
+            for velho in sorted(self.d["dias"])[:-90]:
+                del self.d["dias"][velho]
             self.salvar()
+
+    def dias(self, quantos=28):
+        """Os últimos dias, do mais antigo até hoje, com os vazios."""
+        with self.trava:
+            hoje = datetime.now().date()
+            datas = [f"{hoje - timedelta(days=n):%Y-%m-%d}" for n in reversed(range(quantos))]
+            return [{"data": d, "contas": dict(self.d["dias"].get(d, {}))} for d in datas]
 
     # --- perfis de controle ---
     def perfil(self, id_perfil):
@@ -251,8 +266,12 @@ class Loja:
             a = self.d["ajustes"]
             if "animacoes" in campos:
                 a["animacoes"] = bool(campos["animacoes"])
+            if "avisar_versao" in campos:
+                a["avisar_versao"] = bool(campos["avisar_versao"])
             if isinstance(campos.get("sobrepor"), dict):
                 a["sobrepor"] = sobrepor.limpar({**a["sobrepor"], **campos["sobrepor"]})
+            if isinstance(campos.get("esticar"), dict):
+                a["esticar"] = esticar.limpar({**a["esticar"], **campos["esticar"]})
             if campos.get("modo") in MODOS:
                 a["modo"] = campos["modo"]
             if campos.get("ao_jogar") in ("nada", "minimizar", "fechar"):

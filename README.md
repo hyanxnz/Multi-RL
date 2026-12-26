@@ -8,7 +8,10 @@ Painel para quem tem mais de uma conta do Rocket League na Epic. Você troca de 
 
 - Guarda várias contas, com nome, cor e emblema para cada uma.
 - Tem perfis de controle: deadzone Cross, Circle, Square ou nenhuma, anti-deadzone, gatilhos e troca de botões.
-- Mostra por cima do jogo, se você quiser, o que sai do controle e o que o jogo recebe. Você escolhe o lugar, o tamanho e o que aparece. Ctrl+F8 esconde e mostra.
+- Mostra por cima do jogo, se você quiser, o que sai do controle e o que o jogo recebe. Você escolhe o tema, o lugar, o tamanho e o que aparece. Ctrl+F8 esconde e mostra.
+- Compartilha a sua deadzone por código: copie, mande para um amigo e ele cola em **Controle > Compartilhar**. O código leva só o nome e os ajustes do perfil.
+- Mostra quanto você jogou em cada conta, por dia e por semana. Conta o que você abre pelo painel, enquanto ele estiver aberto ou minimizado.
+- Avisa quando sai versão nova. Baixar é com você.
 - Abre o jogo de dois jeitos:
 
 | Opção | O que acontece |
@@ -43,13 +46,17 @@ Funciona com um controle Xbox ou compatível (XInput) por vez, de preferência n
 
 ### Na tela
 
-Funciona com o jogo em **Sem borda** ou em janela. Em **Tela cheia**, o Windows não deixa nada aparecer por cima. É uma janela comum e transparente: nada é colocado dentro do jogo.
+Duas sobreposições, que você liga separadas: a da **deadzone** e a de um **controle** com os botões acendendo. Cada uma tem lugar, tamanho e opacidade do fundo próprios, de 0 a 100%.
+
+São sete temas de cores. O controle pode ter os botões do Xbox ou do PlayStation e mostrar também o direcional, o analógico direito, Start e Select.
+
+Funcionam com o jogo em **Sem borda** ou em janela. Em **Tela cheia**, o Windows não deixa nada aparecer por cima. Se você joga com a tela esticada, ligue a **Tela esticada** e escolha a sua resolução: ao abrir o jogo pelo painel, ele entra em Sem borda com o monitor nessa resolução. No Alt+Tab e ao fechar o jogo, a tela volta ao normal. São janelas comuns e transparentes: nada é colocado dentro do jogo.
 
 ## Segurança
 
 - A senha é digitada na página da Epic. O Multi-RL não vê nem guarda ela.
 - O login salvo é protegido pelo Windows e só abre no seu usuário, no seu PC. Ele fica na pasta `dados`, ao lado do programa. Desinstalar só apaga essa pasta se você confirmar. **Não mande essa pasta para ninguém.**
-- As conexões são com a Epic, para entrar, e com o GitHub, para baixar os drivers quando você pede.
+- As conexões são com a Epic, para entrar, e com o GitHub, para baixar os drivers quando você pede e para ver se há versão nova. Essa consulta não leva nada seu e pode ser desligada em **Ajustes**.
 
 ## Avisos
 
